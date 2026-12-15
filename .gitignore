@@ -11,3 +11,4 @@ captures/
 keystore.properties
 /app/src/main/assets/panel/
 /tools/out/
+.kotlin/

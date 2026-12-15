@@ -75,9 +75,12 @@ html, body {
 .block { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .block + .block { border-top: 2px solid #232b32; margin-top: 8px; padding-top: 8px; }
 .b-title { font-size: 21px; color: #a9b4bd; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 4px; }
-.b-rows { display: flex; flex-direction: column; flex: 1; justify-content: space-around; min-height: 0; }
+.b-rows { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.b-more { font-size: 16px; color: #a9b4bd; text-align: center; padding-top: 2px; }
 
-.train { display: grid; grid-template-columns: 150px 70px 1fr; align-items: center; gap: 14px; min-height: 0; }
+/* Márgenes automáticos en vez de justify-content: reparten el hueco igual que space-around,
+   pero si los trenes no caben se quedan a cero y la lista se desplaza desde el primero. */
+.train { display: grid; grid-template-columns: 150px 70px 1fr; align-items: center; gap: 14px; flex: none; margin: auto 0; padding: 4px 0; }
 .t-min { font-size: 56px; font-weight: 500; line-height: 1; text-align: right; white-space: nowrap; }
 .t-min small { font-size: 24px; font-weight: 400; margin-left: 4px; color: #a9b4bd; }
 .t-min .now-word { font-size: 0.62em; }
@@ -128,6 +131,7 @@ html, body {
   .station { font-size: 24px; }
   .stale { font-size: 15px; }
   .b-title { font-size: 17px; }
+  .b-more { font-size: 14px; }
   .train { grid-template-columns: 104px 54px 1fr; gap: 10px; }
   .t-min { font-size: 40px; }
   .t-min small { font-size: 18px; }

@@ -3,7 +3,8 @@
    &rt=0       sin tiempo real (horario teórico)
    &stale=1    sin conexión desde hace 10 min
    &alerts=1   con avisos
-   &empty=1    sin datos todavía */
+   &empty=1    sin datos todavía
+   &n=8        trenes por bloque (más de los que caben: la lista se desplaza) */
 (function () {
   'use strict';
   var q = {};
@@ -55,6 +56,19 @@
       train('c5', 'C10', 'BCCF00', 'FFFFFF', 'Villalba', 8, 0),
     ] }],
   };
+
+  // Con &n=…, cada bloque pide n trenes y se rellena con trenes cada 7 minutos.
+  var n = Number(q.n) || 0;
+  if (n > 0) {
+    [boardA, boardB].forEach(function (board) {
+      board.blocks.forEach(function (block, b) {
+        block.show = n;
+        for (var i = block.trains.length; i < n + 3; i++) {
+          block.trains.push(train('x' + b + i, 'C2', '00A54F', 'FFFFFF', 'Guadalajara', 20 + i * 7, i % 3 === 0 ? 2 : 0));
+        }
+      });
+    });
+  }
 
   function iso(offsetDays) {
     var d = new Date(now + offsetDays * 86400000);

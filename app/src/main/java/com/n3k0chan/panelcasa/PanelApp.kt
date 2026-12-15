@@ -41,7 +41,7 @@ open class PanelApp : Application() {
 
     /**
      * Validación del sistema (con network_security_config) y, si falla, validación PKIX contra las raíces
-     * empaquetadas: necesario en Android 7.0 para api.met.no. Ver BundledRootsTrustManager.
+     * empaquetadas: fue necesario en Android 7.0 para api.met.no. Ver BundledRootsTrustManager.
      */
     private fun tlsSocketFactory(): SSLSocketFactory? = try {
         val primary = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
@@ -61,7 +61,7 @@ open class PanelApp : Application() {
     }
 
     companion object {
-        /** Identificación exigida por las condiciones de uso de MET Norway. */
+        /** Identificación de la app en las peticiones (Renfe, Open-Meteo). */
         const val USER_AGENT = "pepe/1.0 pepe42rdh@hotmail.com"
         const val TAG = "PanelCasa"
 

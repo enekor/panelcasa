@@ -52,6 +52,18 @@ class BoardBuilderTest {
     }
 
     @Test
+    fun trainCountFromSettingsPlusSpares() {
+        val now = at(2026, 11, 16, 7, 0)
+        val a = BoardBuilder.build(sol, now, null, emptyList(), DisplayMode.A, perDirection = 1)
+        assertEquals(listOf(1, 1), a.blocks.map { it.show })
+        // Tres de reserva para que el panel pueda descartar los que ya salieron sin esperar datos nuevos.
+        assertTrue(a.blocks.all { it.trains.size <= 1 + 3 })
+        val b = BoardBuilder.build(hub, now, null, emptyList(), DisplayMode.B, singleList = 12)
+        assertEquals(12, b.blocks.single().show)
+        assertTrue(b.blocks.single().trains.size <= 12 + 3)
+    }
+
+    @Test
     fun afterMidnightPreviousServiceDayStillCounts() {
         val b = BoardBuilder.build(sol, at(2026, 11, 17, 0, 20), null, emptyList(), DisplayMode.AUTO)
         assertEquals("r2", b.blocks[1].trains.first().tripId)

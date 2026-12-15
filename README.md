@@ -1,6 +1,6 @@
 # Panel de casa
 
-Launcher para una tablet Android 7 (ASUS ZenPad 10) que muestra en una sola pantalla los próximos trenes de Cercanías de una estación, en ambos sentidos, y el tiempo, con un panel lateral para abrir apps. Sin servidor propio: la app descarga directamente de Renfe y de MET Norway. Con Android 10 o posterior se añadirá una columna de Google Home (fase 5, pendiente).
+Launcher para una tablet Android 7 (ASUS ZenPad 10) que muestra en una sola pantalla los próximos trenes de Cercanías de una estación, en ambos sentidos, y el tiempo, con un panel lateral para abrir apps. Sin servidor propio: la app descarga directamente de Renfe y de Open-Meteo. Con Android 10 o posterior se añadirá una columna de Google Home (fase 5, pendiente).
 
 - Estado y medidas: [`docs/ESTADO.md`](docs/ESTADO.md)
 - Entorno, feeds y certificados: [`docs/entorno.md`](docs/entorno.md)
@@ -12,7 +12,7 @@ Launcher para una tablet Android 7 (ASUS ZenPad 10) que muestra en una sola pant
 | --- | --- |
 | `net/` | Cliente HTTP mínimo (Kotlin puro) |
 | `renfe/` | GTFS y GTFS Realtime de Renfe Cercanías, sentidos, próximos trenes, buscador (Kotlin puro) |
-| `meteo/` | Previsión de MET Norway (Kotlin puro) |
+| `meteo/` | Previsión de Open-Meteo (Kotlin puro) |
 | `panel/` | Panel web: `index.html`, `style.css`, `app.js`, `icons.js`; `dev.html` y `mock-data.js` solo para pruebas |
 | `app/` | App Android: launcher, panel lateral, ajustes, diagnóstico |
 | `tools/` | `screenshots.sh` (capturas del panel con Chrome 119) |
@@ -50,19 +50,20 @@ Sin adb y resto de pasos (pantalla de inicio, ASUS, métricas): [`docs/tablet.md
 - **Cambiar de estación:** rueda dentada (abajo en el panel lateral) → Estación de Cercanías. Usa el horario ya descargado, sin red.
 - **Fijar apps en el panel lateral:** rueda dentada → Apps del panel lateral; marcar y ordenar con ▲ ▼. «Todas» abre la lista completa.
 - **Presentación de los trenes:** automática (por sentidos en estaciones de paso, lista única en nudos y cabeceras), o forzada en ajustes.
+- **Número de trenes:** rueda dentada → «Trenes en cada sentido» y «Trenes en la lista única» (1 a 30). Si no caben, la columna se desplaza con el dedo («▾ N más») y vuelve arriba sola a los 30 s.
 - **Bloquear la tablet:** candado del panel lateral. La primera vez pide activar el permiso de bloqueo (administrador del dispositivo, solo «bloquear pantalla»); para desinstalar, quitarlo antes en ajustes.
-- **Pantalla de noche:** rueda dentada → Pantalla. Oscurece con brillo mínimo y se ilumina 2 minutos al tocar.
+- **Brillo del panel:** rueda dentada → Pantalla. El horario de encendido y apagado se programa en la propia tablet, no en la app.
 - **Volver al launcher original:** rueda dentada → Cambiar la pantalla de inicio.
 - **Diagnóstico:** rueda dentada → Diagnóstico → Exportar informe.
 
 ## Mantenimiento
 
 - **Validación TLS en Android 7.0:** `net/.../BundledRootsTrustManager.kt` repite la validación contra las raíces empaquetadas si la del sistema falla (Android 7.0 no corta las cadenas firmadas en cruzado). Comprobación en vivo: `./gradlew :net:liveTls -Paosp=/root/panelcasa-data/aosp-ca -Proots=app/src/main/res/raw`.
-- **Raíces de certificados:** si Renfe o Met.no cambian de autoridad y la tablet deja de conectar (el diagnóstico muestra «ERROR DE CERTIFICADO»), añadir la nueva raíz en `app/src/main/res/raw/` y en `app/src/main/res/xml/network_security_config.xml`, y publicar un APK nuevo. Comprobación previa en la JVM con el almacén de Android 7.0: ver `docs/entorno.md`.
-- **Identificación ante MET Norway:** constante `PanelApp.USER_AGENT`.
+- **Raíces de certificados:** si Renfe u Open-Meteo cambian de autoridad y la tablet deja de conectar (el diagnóstico muestra «ERROR DE CERTIFICADO»), añadir la nueva raíz en `app/src/main/res/raw/` y en `app/src/main/res/xml/network_security_config.xml`, y publicar un APK nuevo. Comprobación previa en la JVM con el almacén de Android 7.0: ver `docs/entorno.md`.
+- **Identificación de la app:** constante `PanelApp.USER_AGENT`.
 - **Redes de Cercanías nuevas:** mapa de prefijos en `renfe/.../Model.kt` (`Networks`).
 - **Google Home (fase 5):** pendiente; se conectará en `app/.../HomeColumn.kt`, que ya está detrás de la puerta de versión (`VersionGate`, API 29).
 
 ## Datos
 
-Renfe Cercanías (horario y tiempo real, CC BY 4.0) y MET Norway (CC BY 4.0). La atribución aparece en el panel.
+Renfe Cercanías (horario y tiempo real, CC BY 4.0) y Open-Meteo.com (CC BY 4.0, uso no comercial sin clave). La atribución aparece en el panel.

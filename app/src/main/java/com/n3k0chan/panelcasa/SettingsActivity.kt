@@ -6,8 +6,8 @@ import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
+import android.view.Gravity
 import android.view.ViewGroup
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.NumberPicker
@@ -60,12 +60,23 @@ class SettingsActivity : Activity() {
         c.addView(Ui.title(this, "Presentación de los trenes"))
         val modes = listOf(
             DisplayMode.AUTO to "Automática: por sentidos en estaciones de paso, lista única en nudos y cabeceras",
-            DisplayMode.A to "Siempre un bloque por sentido (2 trenes en cada uno)",
-            DisplayMode.B to "Siempre una lista única (4 trenes)",
+            DisplayMode.A to "Siempre un bloque por sentido",
+            DisplayMode.B to "Siempre una lista única",
         )
         c.addView(radioGroup(modes.map { it.second }, modes.indexOfFirst { it.first == p.displayMode }) { i ->
             p.displayMode = modes[i].first
             app.engine.republish()
+        })
+        c.addView(countRow("Trenes en cada sentido", p.trainsPerDirection) {
+            p.trainsPerDirection = it
+            app.engine.republish()
+        })
+        c.addView(countRow("Trenes en la lista única", p.trainsSingleList) {
+            p.trainsSingleList = it
+            app.engine.republish()
+        })
+        c.addView(Ui.text(this, "Si no caben en pantalla, la columna de trenes se desplaza con el dedo y vuelve arriba sola al medio minuto.", 15f).apply {
+            setPadding(Ui.dp(this@SettingsActivity, 12), 0, Ui.dp(this@SettingsActivity, 12), 0)
         })
 
         // Ubicación de la meteo
@@ -109,21 +120,6 @@ class SettingsActivity : Activity() {
 
         // Pantalla
         c.addView(Ui.title(this, "Pantalla"))
-        val from = hourPicker(p.nightFrom) { p.nightFrom = it }
-        val to = hourPicker(p.nightTo) { p.nightTo = it }
-        c.addView(CheckBox(this).apply {
-            text = "Oscurecer la pantalla por la noche (se ilumina al tocar)"
-            textSize = 17f
-            isChecked = p.nightEnabled
-            setOnCheckedChangeListener { _, checked -> p.nightEnabled = checked }
-        })
-        c.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(Ui.text(this@SettingsActivity, "Desde las "))
-            addView(from)
-            addView(Ui.text(this@SettingsActivity, "  hasta las "))
-            addView(to)
-        })
         val brightnessLabel = Ui.text(this, brightnessText(p.brightness))
         c.addView(brightnessLabel)
         c.addView(SeekBar(this).apply {
@@ -157,7 +153,7 @@ class SettingsActivity : Activity() {
                 build()
             })
         }
-        c.addView(Ui.text(this, "Datos: Renfe (CC BY 4.0) · MET Norway (CC BY 4.0) · Versión ${versionName()}", 14f).apply {
+        c.addView(Ui.text(this, "Datos: Renfe (CC BY 4.0) · Open-Meteo.com (CC BY 4.0) · Versión ${versionName()}", 14f).apply {
             setPadding(0, Ui.dp(this@SettingsActivity, 24), 0, 0)
         })
     }
@@ -183,12 +179,18 @@ class SettingsActivity : Activity() {
         setText(value?.toString() ?: "")
     }
 
-    private fun hourPicker(value: Int, onChange: (Int) -> Unit): NumberPicker = NumberPicker(this).apply {
-        minValue = 0
-        maxValue = 23
-        this.value = value
-        setFormatter { "%02d:00".format(it) }
-        setOnValueChangedListener { _, _, v -> onChange(v) }
+    /** Fila «texto + selector numérico» para el número de trenes. */
+    private fun countRow(label: String, value: Int, onChange: (Int) -> Unit): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        addView(Ui.text(this@SettingsActivity, label), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        addView(NumberPicker(this@SettingsActivity).apply {
+            minValue = 1
+            maxValue = Prefs.MAX_TRAINS
+            this.value = value
+            wrapSelectorWheel = false
+            setOnValueChangedListener { _, _, v -> onChange(v) }
+        })
     }
 
     private fun open(intent: Intent) {

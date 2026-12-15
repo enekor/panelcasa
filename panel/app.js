@@ -4,6 +4,8 @@
   'use strict';
 
   var STALE_MS = 3 * 60 * 1000;
+  /** Tras desplazar la lista de trenes, vuelve arriba sola pasado este tiempo sin tocarla. */
+  var SCROLL_RESET_MS = 30 * 1000;
   var LEAVING_GRACE_MS = 60 * 1000;
   var DAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
   var MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -141,6 +143,8 @@
       title.textContent = b.title;
       setHidden(title, board.mode === 'B');
       var rows = make('div', 'b-rows', el);
+      var more = make('div', 'b-more', el);
+      more.hidden = true;
       var rowNodes = [];
       for (var i = 0; i < b.show; i++) {
         var r = make('div', 'train', rows);
@@ -149,9 +153,44 @@
         var info = make('div', 't-info', r);
         rowNodes.push({ root: r, min: min, line: line, dest: make('div', 't-dest', info), stateEl: make('div', 't-state', info) });
       }
-      return { rows: rowNodes };
+      return { rows: rowNodes, list: rows, more: more };
     });
   }
+
+  // ---------- desplazamiento de la lista de trenes ----------
+
+  var scrollTimer = 0;
+  var hintTimer = 0;
+
+  /** «▾ 3 más» si quedan trenes por debajo de lo visible. Lee el layout: solo al pintar o al dejar de desplazar. */
+  function renderMoreHints() {
+    for (var b = 0; b < blockNodes.length; b++) {
+      var node = blockNodes[b];
+      var bottom = node.list.scrollTop + node.list.clientHeight;
+      var hidden = 0;
+      for (var i = 0; i < node.rows.length; i++) {
+        var r = node.rows[i].root;
+        if (r.className.indexOf('empty') < 0 && r.offsetTop + r.offsetHeight > bottom + 2) hidden++;
+      }
+      setText(node.more, '▾ ' + hidden + ' más');
+      setHidden(node.more, hidden === 0);
+    }
+  }
+
+  function scrollAllToTop() {
+    for (var b = 0; b < blockNodes.length; b++) {
+      if (blockNodes[b].list.scrollTop !== 0) blockNodes[b].list.scrollTop = 0;
+    }
+    renderMoreHints();
+  }
+
+  // El evento scroll no burbujea: se escucha en fase de captura para todas las listas.
+  document.addEventListener('scroll', function () {
+    clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(scrollAllToTop, SCROLL_RESET_MS);
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(renderMoreHints, 200);
+  }, { capture: true, passive: true });
 
   function minutesHtml(train, now) {
     var diff = train.predicted - now;
@@ -224,6 +263,7 @@
     var text = (board.alerts || []).join('  ·  ');
     setText(alerts, text);
     setHidden(alerts, !text);
+    renderMoreHints();
   }
 
   // ---------- caducidad ----------

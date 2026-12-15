@@ -38,7 +38,14 @@ fun main(args: Array<String>) {
     println("Modo automático: ${BoardBuilder.effectiveMode(s, DisplayMode.AUTO)}")
     val json = RenfeRepository.json.encodeToString(StationSchedule.serializer(), s)
     println("Tamaño del horario guardado: ${json.length / 1024} KB")
-    val board = BoardBuilder.build(s, Instant.now(), null, emptyList(), DisplayMode.AUTO)
+    // Lo que la app hace cada minuto: calcular el tablero. Se mide con el máximo de trenes de los ajustes.
+    val now = Instant.now()
+    repeat(20) { BoardBuilder.build(s, now, null, emptyList(), DisplayMode.AUTO, perDirection = 30, singleList = 30) }
+    val runs = 100
+    val tb = System.nanoTime()
+    repeat(runs) { BoardBuilder.build(s, now.plusSeconds(it * 60L), null, emptyList(), DisplayMode.AUTO, perDirection = 30, singleList = 30) }
+    println("Tablero con 30 trenes por bloque: %.2f ms de media".format((System.nanoTime() - tb) / 1e6 / runs))
+    val board = BoardBuilder.build(s, now, null, emptyList(), DisplayMode.AUTO)
     for (b in board.blocks) {
         println("— ${b.title}")
         for (t in b.trains.take(b.show)) println("   ${Instant.ofEpochMilli(t.scheduled)}  ${t.line}  ${t.destination}")

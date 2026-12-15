@@ -38,7 +38,19 @@ Datos recogidos en la fase 0 (19/11/2026). Lo marcado como «pendiente» necesit
   - El retraso viene a nivel de viaje (`TripUpdate.delay`, segundos), y también en la primera `StopTimeUpdate`.
   - Los avisos traen castellano y valenciano/catalán, ambos etiquetados como `es`; el castellano va primero. Algunos repiten identificador.
 
-## MET Norway
+## Open-Meteo (desde el 15/12/2026)
+
+- `https://api.open-meteo.com/v1/forecast?latitude=…&longitude=…` con `current`, `hourly` (12 horas), `daily` (4 días), `timezone=auto` y `timeformat=unixtime`. Ver `MeteoRepository.url`.
+- Gratuita y sin clave para uso no comercial: menos de 10.000 peticiones al día, 5.000 a la hora y 600 al minuto. Licencia CC BY 4.0: hay que citar «Open-Meteo.com» junto a los datos (está en el pie del panel).
+- ~1,3 KB por respuesta (Met.no: ~40 KB). La app pregunta cada 15 minutos con el panel a la vista: ~96 peticiones y ~125 KB al día como mucho.
+- `best_match` combina los modelos más adecuados para cada punto (DWD ICON-EU, Météo-France AROME/ARPEGE, ECMWF…); los regionales se actualizan cada hora. El bloque `current` es de 15 minutos (en España, interpolado de los datos horarios).
+- Códigos WMO (`weather_code`) traducidos a los `symbol_code` de Met.no en `WmoSymbols`, para no cambiar los iconos del panel.
+- La lluvia de cada hora viene en la marca de la hora SIGUIENTE (suma de la hora anterior); el analizador la desplaza.
+- Certificado de Let's Encrypt: `open-meteo.com` → YR1 → Root YR → ISRG Root X1 (empaquetada).
+
+Motivo del cambio: fuera de los países nórdicos, Met.no solo actualiza la previsión cada 6 horas («for the rest of the world every 6 hours», documentación de Locationforecast 2.0) y Eneko la notaba menos exacta que la del móvil.
+
+## MET Norway (hasta el 15/12/2026, ya no se usa)
 
 - `https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=…&lon=…` (4 decimales como máximo).
 - `User-Agent: pepe/1.0 pepe42rdh@hotmail.com`.

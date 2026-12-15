@@ -26,7 +26,6 @@ import android.widget.TextView
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import java.util.Calendar
 
 /**
  * Launcher: panel lateral de apps a la izquierda, columna de Google Home solo con Android 10 o posterior,
@@ -38,11 +37,11 @@ class MainActivity : Activity() {
     private lateinit var sidebar: Sidebar
     private lateinit var webContainer: FrameLayout
     private lateinit var errorView: TextView
-    private lateinit var nightOverlay: View
     private var webView: WebView? = null
     private var pageReady = false
     private var stationPrompted = false
-    private var nightDismissedUntil = 0L
+    /** Ciclos de datos y temporizadores del WebView en marcha. */
+    private var active = false
     private val scope = MainScope()
     private val handler = Handler(Looper.getMainLooper())
 
@@ -50,12 +49,6 @@ class MainActivity : Activity() {
         override fun onReceive(context: Context, intent: Intent) = refreshSidebar()
     }
 
-    private val nightTick = object : Runnable {
-        override fun run() {
-            applyScreenState()
-            handler.postDelayed(this, 30_000)
-        }
-    }
 
     private val retryLoad = Runnable { webView?.loadUrl(PANEL_URL) }
 
@@ -94,19 +87,6 @@ class MainActivity : Activity() {
         }
         createWebView()
         webContainer.addView(errorView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-
-        nightOverlay = View(this).apply {
-            setBackgroundColor(0xFF000000.toInt())
-            visibility = View.GONE
-            isClickable = true
-            tag = "night-overlay"
-            setOnClickListener {
-                // Despertar al tocar: 2 minutos con el panel visible.
-                nightDismissedUntil = System.currentTimeMillis() + 2 * 60_000L
-                applyScreenState()
-            }
-        }
-        root.addView(nightOverlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         setContentView(root)
 
         if (!app.prefs.pinnedInitialized) {
@@ -158,6 +138,7 @@ class MainActivity : Activity() {
             webViewClient = PanelClient()
         }
         webView = wv
+        if (!active) wv.onPause()
         webContainer.addView(wv, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         wv.loadUrl(PANEL_URL)
     }
@@ -214,9 +195,8 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
-        app.engine.onForeground()
+        setActive(true)
         refreshSidebar()
-        handler.post(nightTick)
         if (!app.engine.hasStation && !stationPrompted) {
             stationPrompted = true
             startActivity(Intent(this, StationPickerActivity::class.java).putExtra(StationPickerActivity.EXTRA_FIRST_RUN, true))
@@ -225,15 +205,34 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
-        // Otra app en primer plano: se pausan las descargas.
-        app.engine.onBackground()
-        handler.removeCallbacks(nightTick)
+        // Otra app en primer plano: se pausan las descargas y el panel web.
+        setActive(false)
+    }
+
+    /**
+     * Solo se trabaja con el panel a la vista: con otra app delante se paran los ciclos de red
+     * y los temporizadores de JavaScript. Al volver, todo se refresca al momento.
+     */
+    private fun setActive(want: Boolean) {
+        if (want == active) return
+        active = want
+        val wv = webView
+        if (want) {
+            wv?.onResume()
+            wv?.resumeTimers()
+            app.engine.onForeground()
+        } else {
+            app.engine.onBackground()
+            wv?.onPause()
+            // Afecta a todos los WebView del proceso: aquí solo hay uno.
+            wv?.pauseTimers()
+        }
     }
 
     override fun onResume() {
         super.onResume()
         hideSystemBars()
-        applyScreenState()
+        applyBrightness()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -266,17 +265,11 @@ class MainActivity : Activity() {
             or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN)
     }
 
-    /** Horario de pantalla y brillo. De noche: capa negra con el brillo al mínimo, que se aparta al tocar. */
-    private fun applyScreenState() {
+    /** Brillo de la ventana del panel elegido en ajustes, o el del sistema. */
+    private fun applyBrightness() {
         val p = app.prefs
-        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        val night = ScreenSchedule.isNight(p.nightEnabled, p.nightFrom, p.nightTo, hour) &&
-            System.currentTimeMillis() > nightDismissedUntil
-        val target = if (night) View.VISIBLE else View.GONE
-        if (nightOverlay.visibility != target) nightOverlay.visibility = target
         val lp = window.attributes
         val brightness = when {
-            night -> 0.01f
             p.brightness in 0..100 -> (p.brightness.coerceAtLeast(1)) / 100f
             else -> WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         }

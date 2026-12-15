@@ -8,7 +8,7 @@ import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509TrustManager
 
 /**
- * Conexión real a Renfe y Met.no validando como Android 7.0 (solo sus raíces) más el respaldo con las raíces
+ * Conexión real a Renfe, Open-Meteo y Met.no validando como Android 7.0 (solo sus raíces) más el respaldo con las raíces
  * empaquetadas. Necesita red y el almacén de AOSP 7.0:
  * ./gradlew :net:liveTls -Paosp=<carpeta con los .0 de AOSP> -Proots=<carpeta res/raw>
  */
@@ -26,6 +26,8 @@ fun main(args: Array<String>) {
     for (url in listOf(
         "https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=40.4169&lon=-3.7035",
         "https://gtfsrt.renfe.com/trip_updates.pb",
+        // Let's Encrypt (Root YR firmada por ISRG Root X1, que va empaquetada).
+        "https://api.open-meteo.com/v1/forecast?latitude=40.4169&longitude=-3.7035&current=temperature_2m",
     )) {
         val r = fetcher.get(url)
         println("${url.substringBefore('?')}: HTTP ${r.code}, ${r.body?.size ?: 0} bytes")

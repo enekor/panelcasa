@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Última actualización: 19/11/2026.
+Última actualización: 15/12/2026.
 
 | Fase | Estado |
 | --- | --- |
@@ -11,6 +11,17 @@
 | 4 — App launcher | Hecha en el contenedor. Pendiente: verificación en la tablet |
 | 5 — Google Home | Aplazada por decisión de Eneko. La columna está oculta en todas las versiones (`VersionGate.HOME_MODULE_READY = false`) |
 | 6 — Robustez y entrega | Pendiente: necesita la tablet |
+
+## Cambios del 15/12/2026
+
+- **Número de trenes configurable:** ajustes → «Trenes en cada sentido» y «Trenes en la lista única», de 1 a 30 (antes, 2 y 4 fijos). Si no caben, cada bloque se desplaza con el dedo, muestra «▾ N más» y vuelve arriba solo a los 30 s sin tocarlo, para que nunca quede oculto el próximo tren.
+- **Meteo con Open-Meteo** en lugar de Met.no: modelos regionales actualizados cada hora (Met.no actualiza España cada 6 h), consulta cada 15 minutos y respuesta de ~1,3 KB en lugar de ~40 KB. Detalles en `docs/entorno.md`.
+- **Pantalla de noche eliminada** a petición de Eneko: la tablet se enciende y apaga con su propio horario programado, así que la capa negra sobraba. Se conserva el ajuste de brillo.
+- **Optimizaciones:**
+  - La previsión se lee del JSON una vez por descarga y se guarda en memoria; antes se volvía a leer el fichero de Met.no (~40 KB) en cada refresco del panel, es decir, cada minuto.
+  - Con otra app delante se pausa también el WebView (antes solo los ciclos de red); al volver, todo se refresca al momento.
+  - Al volver a primer plano, el aviso «Sin conexión» cuenta desde la reanudación: ya no aparece un instante mientras llega el primer dato.
+  - Medido y descartado: calcular el tablero con 30 trenes por bloque cuesta 0,5 ms en el PC en Madrid-Atocha (`./gradlew :renfe:benchmark`); no compensa complicarlo.
 
 ## Cambios tras la primera prueba en un móvil (19/11/2026)
 
@@ -93,7 +104,7 @@ Hecho:
 - App `com.n3k0chan.panelcasa`, `minSdk 24`, `targetSdk 35`. Permisos: solo `INTERNET` y `RECEIVE_BOOT_COMPLETED` (comprobado en el APK y en una prueba).
 - Launcher (`HOME`), atrás neutro, modo inmersivo, pantalla siempre encendida mientras se ve el panel, refrescos pausados al abrir otra app y reanudados al volver.
 - Panel lateral nativo de 96 dp con apps fijadas, «Todas» y la rueda de ajustes; se actualiza al instalar o desinstalar apps.
-- Ajustes: estación, modo de presentación, ubicación del tiempo (estación o manual), apps fijadas con orden, horario nocturno (capa negra con brillo mínimo, se aparta al tocar 2 minutos), brillo, diagnóstico con exportación, acceso a Ajustes de Android y a cambiar la pantalla de inicio.
+- Ajustes: estación, modo de presentación, ubicación del tiempo (estación o manual), apps fijadas con orden, horario nocturno (eliminado el 15/12/2026), brillo, diagnóstico con exportación, acceso a Ajustes de Android y a cambiar la pantalla de inicio.
 - Primer arranque: buscador de estaciones.
 - Puerta de versión: columna de casa de pruebas solo con API 29 o superior.
 - `network_security_config` con las raíces de la fase 0; sin tráfico en claro ni excepciones.

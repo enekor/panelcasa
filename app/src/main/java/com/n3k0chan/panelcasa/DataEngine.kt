@@ -24,7 +24,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.time.Instant
-import java.time.ZoneId
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
@@ -56,6 +55,8 @@ class DataEngine(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val staticMutex = Mutex()
     private val startedAt = clock()
+    /** Última vez que se reanudaron los ciclos: el aviso «Sin conexión» cuenta desde aquí, no desde la pausa. */
+    private var resumedAt = startedAt
 
     private var schedule: StationSchedule? = null
     private var realtime: RealtimeSnapshot? = null
@@ -99,16 +100,21 @@ class DataEngine(
             "Tiempo real: ${at(realtimeOkAt)} · Meteo: ${at(meteoOkAt)}"
     }
 
+    /** Panel visible: ciclos de red en marcha. */
     fun onForeground() {
         if (loops?.isActive == true) return
-        diagnostics.event("Panel en primer plano: refresco inmediato")
+        diagnostics.event("Panel visible: refresco inmediato")
+        resumedAt = clock()
         loops = scope.launch {
+            // Cuenta atrás recalculada con la hora actual mientras llega el tiempo real.
+            publish()
             launch { realtimeLoop() }
             launch { alertsLoop() }
             launch { meteoLoop() }
         }
     }
 
+    /** Otra app delante: se paran tiempo real, avisos y meteo (el horario diario sigue). */
     fun onBackground() {
         loops?.cancel()
         loops = null
@@ -176,7 +182,8 @@ class DataEngine(
     private suspend fun meteoLoop() {
         while (true) {
             refreshMeteo()
-            delay(METEO_CHECK_MS)
+            // Hasta la siguiente consulta permitida (15 min), y como poco un minuto entre intentos fallidos.
+            delay((meteo.nextAllowedAt() - clock()).coerceIn(60_000L, MeteoRepository.REFRESH_MS))
         }
     }
 
@@ -336,14 +343,20 @@ class DataEngine(
         val rt = realtime.takeIf { rtFresh }
         val alertList = alerts
         val manual = prefs.manualCoords
+        val perDirection = prefs.trainsPerDirection
+        val singleList = prefs.trainsSingleList
         val state = withContext(Dispatchers.Default) {
-            val board = s?.let { BoardBuilder.build(it, Instant.ofEpochMilli(now), rt, alertList, mode, realtimeOk = rtFresh) }
-            val zone = runCatching { ZoneId.of(s?.timezone ?: "Europe/Madrid") }.getOrDefault(ZoneId.systemDefault())
-            val forecast = if (manual != null || s != null) meteo.forecast(Instant.ofEpochMilli(now), zone) else null
+            val board = s?.let {
+                BoardBuilder.build(
+                    it, Instant.ofEpochMilli(now), rt, alertList, mode,
+                    realtimeOk = rtFresh, perDirection = perDirection, singleList = singleList,
+                )
+            }
+            val forecast = if (manual != null || s != null) meteo.forecast(Instant.ofEpochMilli(now)) else null
             PanelState(
                 renfe = board,
                 renfeStatus = PanelState.Status(
-                    realtimeOkAt, startedAt,
+                    realtimeOkAt, resumedAt,
                     when {
                         stationId == null -> "Elige una estación en ajustes (rueda dentada del panel lateral)."
                         s == null -> renfeMessage ?: _busy.value ?: "Preparando el horario de Renfe…"
@@ -351,7 +364,7 @@ class DataEngine(
                     },
                 ),
                 meteo = forecast,
-                meteoStatus = PanelState.Status(meteoOkAt, startedAt, meteoMessage),
+                meteoStatus = PanelState.Status(meteoOkAt, resumedAt, meteoMessage),
             )
         }
         _panel.value = json.encodeToString(PanelState.serializer(), state)
@@ -361,7 +374,6 @@ class DataEngine(
         const val REALTIME_MS = 60_000L
         const val REALTIME_FRESH_MS = 3 * 60_000L
         const val ALERTS_MS = 5 * 60_000L
-        const val METEO_CHECK_MS = 5 * 60_000L
         const val HOUR_MS = 3600_000L
         private val json = Json { encodeDefaults = true }
     }

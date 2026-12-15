@@ -15,6 +15,16 @@ class Prefs(context: Context) {
         get() = runCatching { DisplayMode.valueOf(sp.getString(KEY_MODE, null) ?: "AUTO") }.getOrDefault(DisplayMode.AUTO)
         set(v) = sp.edit().putString(KEY_MODE, v.name).apply()
 
+    /** Trenes por sentido en la presentación por sentidos (A). Si no caben, la columna se desplaza. */
+    var trainsPerDirection: Int
+        get() = sp.getInt(KEY_PER_DIRECTION, 2).coerceIn(1, MAX_TRAINS)
+        set(v) = sp.edit().putInt(KEY_PER_DIRECTION, v.coerceIn(1, MAX_TRAINS)).apply()
+
+    /** Trenes de la lista única (B). */
+    var trainsSingleList: Int
+        get() = sp.getInt(KEY_SINGLE_LIST, 4).coerceIn(1, MAX_TRAINS)
+        set(v) = sp.edit().putInt(KEY_SINGLE_LIST, v.coerceIn(1, MAX_TRAINS)).apply()
+
     /** Coordenadas manuales para la meteo; null = las de la estación. */
     var manualCoords: Pair<Double, Double>?
         get() {
@@ -35,33 +45,22 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_PINNED_INIT, false)
         set(v) = sp.edit().putBoolean(KEY_PINNED_INIT, v).apply()
 
-    var nightEnabled: Boolean
-        get() = sp.getBoolean(KEY_NIGHT, false)
-        set(v) = sp.edit().putBoolean(KEY_NIGHT, v).apply()
-
-    var nightFrom: Int
-        get() = sp.getInt(KEY_NIGHT_FROM, 0)
-        set(v) = sp.edit().putInt(KEY_NIGHT_FROM, v).apply()
-
-    var nightTo: Int
-        get() = sp.getInt(KEY_NIGHT_TO, 7)
-        set(v) = sp.edit().putInt(KEY_NIGHT_TO, v).apply()
-
     /** Brillo de la ventana del panel en %, o -1 para usar el del sistema. */
     var brightness: Int
         get() = sp.getInt(KEY_BRIGHTNESS, -1)
         set(v) = sp.edit().putInt(KEY_BRIGHTNESS, v).apply()
 
-    private companion object {
-        const val KEY_STATION = "station_id"
-        const val KEY_MODE = "display_mode"
-        const val KEY_LAT = "manual_lat"
-        const val KEY_LON = "manual_lon"
-        const val KEY_PINNED = "pinned_apps"
-        const val KEY_PINNED_INIT = "pinned_init"
-        const val KEY_NIGHT = "night_enabled"
-        const val KEY_NIGHT_FROM = "night_from"
-        const val KEY_NIGHT_TO = "night_to"
-        const val KEY_BRIGHTNESS = "brightness"
+    companion object {
+        /** Límite de trenes por bloque: suficiente para ver más de una hora en un nudo como Atocha. */
+        const val MAX_TRAINS = 30
+        private const val KEY_PER_DIRECTION = "trains_per_direction"
+        private const val KEY_SINGLE_LIST = "trains_single_list"
+        private const val KEY_STATION = "station_id"
+        private const val KEY_MODE = "display_mode"
+        private const val KEY_LAT = "manual_lat"
+        private const val KEY_LON = "manual_lon"
+        private const val KEY_PINNED = "pinned_apps"
+        private const val KEY_PINNED_INIT = "pinned_init"
+        private const val KEY_BRIGHTNESS = "brightness"
     }
 }

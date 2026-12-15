@@ -16,34 +16,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-class ScreenScheduleTest {
-    @Test
-    fun disabledIsNeverNight() {
-        assertFalse(ScreenSchedule.isNight(false, 0, 7, 3))
-    }
-
-    @Test
-    fun rangeWithinDay() {
-        assertTrue(ScreenSchedule.isNight(true, 1, 7, 1))
-        assertTrue(ScreenSchedule.isNight(true, 1, 7, 6))
-        assertFalse(ScreenSchedule.isNight(true, 1, 7, 7))
-        assertFalse(ScreenSchedule.isNight(true, 1, 7, 0))
-    }
-
-    @Test
-    fun rangeAcrossMidnight() {
-        assertTrue(ScreenSchedule.isNight(true, 23, 7, 23))
-        assertTrue(ScreenSchedule.isNight(true, 23, 7, 2))
-        assertFalse(ScreenSchedule.isNight(true, 23, 7, 7))
-        assertFalse(ScreenSchedule.isNight(true, 23, 7, 22))
-    }
-
-    @Test
-    fun equalHoursMeansOff() {
-        assertFalse(ScreenSchedule.isNight(true, 5, 5, 5))
-    }
-}
-
 class VersionGateTest {
     @Test
     fun threshold() {
