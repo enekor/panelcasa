@@ -38,9 +38,14 @@ class Prefs(context: Context) {
         get() = Columns.clampStart(sp.getInt(KEY_COLUMN_START, 0), columns.size)
         set(v) = sp.edit().putInt(KEY_COLUMN_START, v).apply()
 
-    /** Paradas de la EMT registradas, en el orden de la columna. */
+    /**
+     * Paradas de autobús registradas (EMT e interurbanos), en el orden de la columna. La v3 guardaba solo
+     * el número de las de la EMT («72»): se convierte al código del CRTM («6_72»).
+     */
     var emtStops: List<EmtStop>
-        get() = runCatching { json.decodeFromString(stopsSerializer, sp.getString(KEY_EMT_STOPS, null) ?: "[]") }.getOrDefault(emptyList())
+        get() = runCatching { json.decodeFromString(stopsSerializer, sp.getString(KEY_EMT_STOPS, null) ?: "[]") }
+            .getOrDefault(emptyList())
+            .map { if (it.id.isNotEmpty() && it.id.all { c -> c.isDigit() }) it.copy(id = "6_" + it.id) else it }
         set(v) = sp.edit().putString(KEY_EMT_STOPS, json.encodeToString(stopsSerializer, v.distinctBy { it.id })).apply()
 
     /** Temporizadores en marcha o sonando, en JSON (ver [Timers]). */

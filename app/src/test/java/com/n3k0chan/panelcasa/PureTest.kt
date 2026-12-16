@@ -51,7 +51,7 @@ class PanelContractTest {
         meteoStatus = PanelState.Status(1L, 1L, null),
         columns = listOf("meteo", "renfe", "emt", "timers"),
         columnStart = 1,
-        emt = EmtBoard(listOf(EmtStopBoard("72", "Cibeles", listOf(BusArrival("27", "Plaza Castilla", 5L, 300, false)), 1L, null))),
+        emt = EmtBoard(listOf(EmtStopBoard("6_72", "Cibeles", listOf(BusArrival("27", "Plaza Castilla", 5L, 300, false)), 1L, null, "72"))),
         emtStatus = PanelState.Status(1L, 1L, null),
         timers = listOf(TimerItem(1, 60_000L, 2L, ringing = false)),
     )
@@ -77,7 +77,7 @@ class PanelContractTest {
         assertTrue(keys(meteo["days"]!!.jsonArray[0].jsonObject).containsAll(listOf("date", "min", "max", "symbol", "precip")))
         assertTrue(keys(root).containsAll(listOf("columns", "columnStart", "emt", "emtStatus", "timers")))
         val stop = root["emt"]!!.jsonObject["stops"]!!.jsonArray[0].jsonObject
-        assertTrue(keys(stop).containsAll(listOf("id", "name", "arrivals", "okAt", "message")))
+        assertTrue(keys(stop).containsAll(listOf("id", "name", "arrivals", "okAt", "message", "number")))
         assertTrue(keys(stop["arrivals"]!!.jsonArray[0].jsonObject).containsAll(listOf("line", "destination", "arrivesAt", "distance", "far")))
         assertTrue(keys(root["timers"]!!.jsonArray[0].jsonObject).containsAll(listOf("id", "duration", "endsAt", "ringing")))
     }
@@ -87,7 +87,7 @@ class PanelContractTest {
         val js = File("../panel/app.js").readText()
         for (field in listOf(
             "renfeStatus", "meteoStatus", "realtimeOk", "scheduleOk", "predicted", "scheduled", "delayMin", "textColor", "startedAt", "okAt",
-            "columns", "columnStart", "emtStatus", "arrivesAt", "distance", "far", "endsAt", "ringing", "duration",
+            "columns", "columnStart", "emtStatus", "arrivesAt", "distance", "far", "endsAt", "ringing", "duration", "number",
         )) {
             assertTrue("panel/app.js debería usar «$field»", js.contains(field))
         }

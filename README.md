@@ -1,6 +1,6 @@
 # Panel de casa
 
-Launcher para una tablet Android 7 (ASUS ZenPad 10) con un panel en columnas: el tiempo, los próximos trenes de Cercanías de una estación, los autobuses de las paradas de la EMT que elijas y temporizadores de cocina. Se ven dos columnas a la vez y se avanza deslizando el dedo. Panel lateral para abrir apps. Sin servidor propio: la app descarga directamente de Renfe, Open-Meteo y el Consorcio de Transportes de Madrid. Con Android 10 o posterior se añadirá una columna de Google Home (fase 5, pendiente).
+Launcher para una tablet Android 7 (ASUS ZenPad 10) con un panel en columnas: el tiempo, los próximos trenes de Cercanías de una estación, los autobuses de las paradas que elijas (EMT e interurbanos) y temporizadores de cocina. Se ven dos columnas a la vez y se avanza deslizando el dedo. Panel lateral para abrir apps. Sin servidor propio: la app descarga directamente de Renfe, Open-Meteo y el Consorcio de Transportes de Madrid. Con Android 10 o posterior se añadirá una columna de Google Home (fase 5, pendiente).
 
 - Estado y medidas: [`docs/ESTADO.md`](docs/ESTADO.md)
 - Entorno, feeds y certificados: [`docs/entorno.md`](docs/entorno.md)
@@ -13,7 +13,7 @@ Launcher para una tablet Android 7 (ASUS ZenPad 10) con un panel en columnas: el
 | `net/` | Cliente HTTP mínimo (Kotlin puro) |
 | `renfe/` | GTFS y GTFS Realtime de Renfe Cercanías, sentidos, próximos trenes, buscador (Kotlin puro) |
 | `meteo/` | Previsión de Open-Meteo (Kotlin puro) |
-| `emt/` | Autobuses de la EMT de Madrid: llegadas, paradas cercanas y detalle (Kotlin puro) |
+| `emt/` | Autobuses EMT e interurbanos: llegadas, paradas cercanas y detalle (Kotlin puro) |
 | `panel/` | Panel web: `index.html`, `style.css`, `app.js`, `icons.js`; `dev.html` y `mock-data.js` solo para pruebas |
 | `app/` | App Android: launcher, panel lateral, temporizadores, ajustes, mapa de paradas (`src/main/assets/map`), diagnóstico |
 | `tools/` | `screenshots.sh` (capturas del panel con Chrome 119) |
@@ -50,7 +50,7 @@ Sin adb y resto de pasos (pantalla de inicio, ASUS, métricas): [`docs/tablet.md
 ## Uso habitual
 
 - **Cambiar de columnas:** desliza el dedo a izquierda o derecha en el panel. Se ven dos a la vez y los puntos de abajo indican dónde estás; se queda donde lo dejes. Cuáles salen y en qué orden: rueda dentada → Columnas del panel.
-- **Autobuses EMT:** sin cuenta. Rueda dentada → Autobuses EMT → Paradas: añádelas por el número de la marquesina o con «Buscar en el mapa». El mapa empieza en tu casa (o en la estación de Renfe), y al tocar un punto propone la parada más cercana.
+- **Autobuses (EMT e interurbanos):** sin cuenta. Rueda dentada → Autobuses → Paradas: escribe el número de la marquesina o del poste y pulsa «EMT Madrid» o «Interurbano», o usa «Buscar en el mapa» (azul: EMT; rojo: interurbanos), que empieza en tu casa y propone la parada más cercana al punto tocado. «Nombre» le pone uno tuyo («Al trabajo»). Los urbanos de otros municipios (Getafe, Fuenlabrada…) no tienen tiempos: el Consorcio no los da.
 - **Temporizadores:** en su columna, toca un tiempo para empezar (hasta 6 a la vez); «+1 min» y «✕» en cada uno. Al terminar, el panel vuelve al frente aunque haya otra app o la tablet esté bloqueada, enciende la pantalla y suena hasta que lo tocas (2 minutos como mucho).
 - **Cambiar de estación:** rueda dentada (abajo en el panel lateral) → Estación de Cercanías. Usa el horario ya descargado, sin red.
 - **Fijar apps en el panel lateral:** rueda dentada → Apps del panel lateral; marcar y ordenar con ▲ ▼. «Todas» abre la lista completa.
@@ -71,4 +71,4 @@ Sin adb y resto de pasos (pantalla de inicio, ASUS, métricas): [`docs/tablet.md
 
 ## Datos
 
-Renfe Cercanías (horario y tiempo real, CC BY 4.0), Open-Meteo.com (CC BY 4.0, uso no comercial sin clave), tiempos de llegada de la EMT del Consorcio Regional de Transportes de Madrid, lista de paradas de EMT Madrid (datos abiertos, ODC-BY) y, en el mapa de paradas, teselas de OpenStreetMap (© colaboradores de OpenStreetMap). La atribución aparece en cada columna y en el mapa.
+Renfe Cercanías (horario y tiempo real, CC BY 4.0), Open-Meteo.com (CC BY 4.0, uso no comercial sin clave), autobuses «Powered by CRTM» (Consorcio Regional de Transportes de Madrid, licencia de datos abiertos del CRTM), lista de paradas de EMT Madrid (datos abiertos, ODC-BY) y, en el mapa de paradas, teselas de OpenStreetMap (© colaboradores de OpenStreetMap). La atribución aparece en cada columna y en el mapa.

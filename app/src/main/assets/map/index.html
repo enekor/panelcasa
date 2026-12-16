@@ -14,6 +14,7 @@
   #tiles img { position: absolute; width: 256px; height: 256px; }
   .stop { position: absolute; transform: translate(-50%, -100%); background: #1e73be; color: #fff; font-size: 15px; font-weight: 700;
     padding: 4px 7px; border-radius: 6px; border: 2px solid #fff; white-space: nowrap; }
+  .stop.inter { background: #b5432f; }
   .stop.sel { background: #f2b632; color: #1a1300; }
   .stop.added { background: #57c785; color: #0f1317; }
   .pin { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: #ff6b5e; border: 3px solid #fff; }
@@ -145,7 +146,11 @@
     }
   }
 
-  function markClass(s) { return 'stop' + (added[s.id] ? ' added' : s === selected ? ' sel' : ''); }
+  function number(id) { return String(id).split('_').pop(); }
+  function interurban(s) { return String(s.id).indexOf('8_') === 0; }
+  function markClass(s) {
+    return 'stop' + (interurban(s) ? ' inter' : '') + (added[s.id] ? ' added' : s === selected ? ' sel' : '');
+  }
 
   function select(s) {
     selected = s;
@@ -153,8 +158,8 @@
     var card = document.getElementById('card');
     card.hidden = !s;
     if (!s) return;
-    document.getElementById('cname').textContent = s.name + ' (' + s.id + ')';
-    var sub = [];
+    document.getElementById('cname').textContent = s.name + ' (' + number(s.id) + ')';
+    var sub = [interurban(s) ? 'Interurbano' : 'EMT'];
     if (s.lines.length) sub.push('Líneas ' + s.lines.join(', '));
     if (s.meters >= 0) sub.push('a ' + s.meters + ' m del punto');
     document.getElementById('csub').textContent = sub.join(' · ');
@@ -186,7 +191,7 @@
       (addedCsv || '').split(',').forEach(function (id) { if (id) added[id] = true; });
       stops = list.filter(function (s) { return s.lat || s.lon; }).map(function (s) {
         var el = document.createElement('div');
-        el.textContent = s.id;
+        el.textContent = number(s.id);
         s.el = el;
         el.addEventListener('click', function (e) { e.stopPropagation(); select(s); });
         marksEl.appendChild(el);
@@ -202,7 +207,7 @@
     stopAdded: function (id) {
       added[id] = true;
       select(selected);
-      setBar('Parada ' + id + ' añadida. Puedes añadir más o volver atrás.');
+      setBar('Parada ' + number(id) + ' añadida. Puedes añadir más o volver atrás.');
     },
   };
 

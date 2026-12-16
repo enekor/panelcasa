@@ -8,7 +8,7 @@
    &cols=…     orden de columnas (meteo,renfe,emt,timers por defecto)
    &col=1      primera columna visible (deslizar con el ratón no funciona: usar este parámetro)
    &timers=1   con temporizadores en marcha y uno sonando
-   &noemt=1    sin paradas de la EMT registradas */
+   &noemt=1    sin paradas de autobús registradas */
 (function () {
   'use strict';
   var q = {};
@@ -96,10 +96,10 @@
     return { line: line, destination: dest, arrivesAt: now + inMin * MIN, distance: dist, far: !!far };
   }
   var emt = q.noemt === '1' ? null : { stops: [
-    { id: '72', name: 'Cibeles-Casa de América', okAt: now, message: null, arrivals: [
+    { id: '6_72', number: '72', name: 'Cibeles-Casa de América', okAt: now, message: null, arrivals: [
       bus('27', 'Plaza Castilla', 0.5, 120), bus('N2', 'Moncloa', 4, 980), bus('150', 'Virgen del Cortijo', 7, 1730),
       bus('27', 'Plaza Castilla', 12, 3100), bus('150', 'Virgen del Cortijo', 20, 0, true) ] },
-    { id: '1834', name: 'Atocha', okAt: now, message: null, arrivals: [bus('14', 'Conde de Casal', 3, 640), bus('C1', 'Circular', 9, 2100)] },
+    { id: '8_07901', number: '07901', name: 'Al trabajo', okAt: now, message: null, arrivals: [bus('482', 'Madrid (Oporto)', 3, -1), bus('N803', 'Madrid (Atocha)', 9, -1)] },
   ] };
   var timers = q.timers === '1' ? [
     { id: 3, duration: 5 * MIN, endsAt: now - 2000, ringing: true },
@@ -119,7 +119,7 @@
   data.columns = q.cols ? q.cols.split(',') : ['meteo', 'renfe', 'emt', 'timers'];
   data.columnStart = Number(q.col) || 0;
   data.emt = emt;
-  data.emtStatus = { okAt: now, startedAt: now, message: emt ? null : 'Añade paradas en ajustes (rueda dentada → Autobuses EMT).' };
+  data.emtStatus = { okAt: now, startedAt: now, message: emt ? null : 'Añade paradas en ajustes (rueda dentada → Autobuses).' };
   data.timers = timers;
 
   // Sustituto de la app nativa: los botones de los temporizadores funcionan también en el navegador.

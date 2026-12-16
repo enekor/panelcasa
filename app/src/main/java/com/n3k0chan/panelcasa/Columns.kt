@@ -16,7 +16,7 @@ object Columns {
     fun label(id: String): String = when (id) {
         METEO -> "Tiempo"
         RENFE -> "Trenes de Cercanías"
-        EMT -> "Autobuses EMT"
+        EMT -> "Autobuses"
         TIMERS -> "Temporizadores"
         else -> id
     }

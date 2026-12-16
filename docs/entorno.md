@@ -50,15 +50,19 @@ Datos recogidos en la fase 0 (19/11/2026). Lo marcado como «pendiente» necesit
 
 Motivo del cambio: fuera de los países nórdicos, Met.no solo actualiza la previsión cada 6 horas («for the rest of the world every 6 hours», documentación de Locationforecast 2.0) y Eneko la notaba menos exacta que la del móvil.
 
-## Autobuses EMT (desde el 16/12/2026)
+## Autobuses: EMT e interurbanos (desde el 16/12/2026)
 
-- **Llegadas: servicio del Consorcio Regional de Transportes de Madrid (CRTM)**, el de «Próximas llegadas» de su web. Sin cuenta ni clave. No está documentado: si cambia, no lo detectan las pruebas (usan respuestas guardadas), sino `./gradlew :emt:smoke` (prueba real) y el diagnóstico de la app.
-  - `GET https://www.crtm.es/widgets/api/GetStopsTimes.php?codStop=6_{parada}&type=1&orderBy=2&stopTimesByIti=3` → `stopTimes.times.Time[]` con `line.shortDescription`, `destination` y `time` (ISO con zona). Las paradas de la EMT son el modo 6: la 72 de la marquesina es `6_72`.
-  - `GET https://www.crtm.es/widgets/api/GetStopsInformation.php?codStop=6_{parada}` → `stops.StopInformation` con `name`, `coordinates` y `lines.Line[]`. Parada inexistente: `{"stops":{}}`.
+- **Llegadas: servicio del Consorcio Regional de Transportes de Madrid (CRTM)**, el de «Próximas llegadas» de su web. Sin cuenta ni clave. No está documentado: si cambia, no lo detectan las pruebas (usan respuestas guardadas), sino `./gradlew :emt:smoke -Pstop=6_72` o `-Pstop=8_07901` (prueba real) y el diagnóstico de la app.
+  - Códigos de parada: modo + número. EMT = 6 (`6_72`, el número de la marquesina). Interurbanos = 8, con 5 cifras (`8_07901`; `8_7901` no existe).
+  - `GET https://www.crtm.es/widgets/api/GetStopsTimes.php?codStop={código}&type=1&orderBy=2&stopTimesByIti=3` → `stopTimes.times.Time[]` con `line.shortDescription`, `destination` y `time` (ISO con zona). En interurbanos `destination` es «ORIGEN (…)-DESTINO (…)»: la app se queda con lo que va tras el último «)-».
+  - `GET https://www.crtm.es/widgets/api/GetStopsInformation.php?codStop={código}` → `stops.StopInformation` con `name`, `coordinates` y `lines.Line[]`. Parada inexistente: `{"stops":{}}`.
   - Es XML convertido a JSON: una lista con un solo elemento llega como objeto. Una parada inexistente en GetStopsTimes da HTTP 502 `service_unavailable`, igual que una caída.
+  - **Urbanos de otros municipios** (Getafe 1, 2, 3B; Fuenlabrada 6…): comparten parada con los interurbanos (código 8) y salen en sus líneas, pero GetStopsTimes no da sus tiempos (probado con `type` 0–3 y con el prefijo 9, 16/12/2026).
   - No da la distancia del autobús ni si la hora es estimada o programada.
   - Certificado: GlobalSign GCC R46 OV TLS CA 2025 → GlobalSign Root R46, sin la firma cruzada con R3: Android 7.0 no tiene R46, así que va empaquetada (`res/raw/globalsign_root_r46.pem`, SHA-256 4F:A3:12:6D:…:40:C9, igual en globalsign.com y en la cadena servida).
-- **Descartado: API MobilityLabs de la EMT** (`openapi.emtmadrid.es`). Exige cuenta, también para las llegadas, y el registro pide teléfono.
+- **Paradas de interurbanos para el mapa:** capa de datos abiertos del CRTM en ArcGIS, «Elementos de la Red de Autobuses Interurbanos», consultada por zona al tocar el mapa: `https://services5.arcgis.com/UxADft6QPcvFyDU1/arcgis/rest/services/M8_Red/FeatureServer/0/query` (campos `IDESTACION` = código `8_…`, `DENOMINACION`, `LINEAS`). 8.716 paradas. Certificado DigiCert Global Root G2, que está en Android 7.0 (`c90bc37d.0`). La capa `M6_Red` (EMT) usa otra numeración que no coincide con la de las marquesinas, por eso las de la EMT salen de su GTFS.
+- **Licencia del CRTM** (http://www.crtm.es/licencia-de-uso, 16/12/2026): permite uso comercial y no comercial. Hay que citar al CRTM como fuente, indicando si son datos en bruto o explotados, y en apps mostrar «Powered by CRTM» con enlace a http://www.crtm.es/. La app lo pone en la columna y en ajustes.
+- **Descartado: API MobilityLabs de la EMT** (`openapi.emtmadrid.es`). Exige cuenta, también para las llegadas, el registro pide teléfono y solo cubre la EMT.
 - **Lista de paradas para el mapa:** GTFS abierto de la EMT (21 MB, licencia ODC-BY): `https://datos.emtmadrid.es/dataset/9b23259a-4491-494b-9695-36a7709b2c12/resource/3cba2058-9833-422c-a704-bf992d31d2ee/download/gtfs_emt.zip`. De `stops.txt` se empaquetan número, nombre y coordenadas (`app/src/main/assets/emt/paradas.txt`, ~4.900 paradas, 236 KB; 15/12/2026). Regenerar: `./gradlew :emt:stops -Pzip=/ruta/gtfs_emt.zip`. Las paradas nuevas que falten se pueden añadir igualmente por número.
 
 ## Mapa de paradas (OpenStreetMap)

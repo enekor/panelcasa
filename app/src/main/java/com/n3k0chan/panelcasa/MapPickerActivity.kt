@@ -25,8 +25,9 @@ import java.io.File
 import java.util.Locale
 
 /**
- * Mapa para elegir paradas de la EMT. Al tocar un punto se buscan las paradas cercanas en la lista
- * empaquetada (assets/emt/paradas.txt, del GTFS abierto de la EMT) y se propone la más próxima. El mapa es una página propia (assets/map) en un WebView; las teselas de OpenStreetMap
+ * Mapa para elegir paradas de autobús. Al tocar un punto se buscan las paradas cercanas: las de la EMT en la
+ * lista empaquetada (assets/emt/paradas.txt, del GTFS abierto de la EMT) y las de interurbanos en la capa de
+ * datos abiertos del CRTM (con red). Se propone la más próxima. El mapa es una página propia (assets/map) en un WebView; las teselas de OpenStreetMap
  * las descarga la app ([TileCache]) y cualquier otra petición de red se bloquea.
  * Solo vive mientras está abierto: al salir se libera toda su memoria.
  */
@@ -100,7 +101,8 @@ class MapPickerActivity : Activity() {
                 if (app.prefs.emtStops.none { it.id == id }) {
                     // Con red, el CRTM da el nombre de la marquesina y las líneas; si no, vale el de la lista.
                     val stop = runCatching { withContext(Dispatchers.IO) { app.emt.stop(id) } }.getOrNull()
-                        ?.let { it.copy(lat = found.lat, lon = found.lon) } ?: found.copy(meters = -1)
+                        ?.let { it.copy(lat = found.lat, lon = found.lon, lines = it.lines.ifEmpty { found.lines }) }
+                        ?: found.copy(meters = -1)
                     if (app.prefs.emtStops.none { it.id == id }) {
                         app.prefs.emtStops = app.prefs.emtStops + stop
                         app.engine.emtChanged()
@@ -116,11 +118,15 @@ class MapPickerActivity : Activity() {
             val idx = index ?: withContext(Dispatchers.IO) {
                 assets.open(STOPS_ASSET).bufferedReader(Charsets.UTF_8).use { StopIndex.read(it) }
             }.also { index = it }
-            val found = idx.near(lat, lon, RADIUS_M)
+            // Los interurbanos necesitan red; sin ella se enseñan igualmente las de la EMT.
+            val inter = runCatching { withContext(Dispatchers.IO) { app.emt.interurbanAround(lat, lon, RADIUS_M) } }
+            inter.exceptionOrNull()?.let { app.diagnostics.error("mapa: paradas de interurbanos", it) }
+            val found = (idx.near(lat, lon, RADIUS_M) + inter.getOrDefault(emptyList())).sortedBy { it.meters }.take(MAX_FOUND)
             lastFound = found
             val added = app.prefs.emtStops.map { it.id }.toSet()
             val payload = json.encodeToString(ListSerializer(EmtStop.serializer()), found)
             js("map.showStops($payload, ${JsonPrimitive(added.joinToString(","))})")
+            if (inter.isFailure) message("Sin conexión: solo se ven las paradas de la EMT.")
         } catch (e: Exception) {
             app.diagnostics.error("mapa de paradas", e)
             message("No se pudo leer la lista de paradas.")
@@ -145,6 +151,7 @@ class MapPickerActivity : Activity() {
         const val EXTRA_LON = "lon"
         /** Radio de búsqueda alrededor del punto tocado. */
         const val RADIUS_M = 350
+        const val MAX_FOUND = 40
         const val STOPS_ASSET = "emt/paradas.txt"
         private val json = Json { encodeDefaults = true }
     }

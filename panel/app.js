@@ -301,7 +301,7 @@
     }
   }
 
-  // ---------- EMT ----------
+  // ---------- autobuses (EMT e interurbanos) ----------
 
   var emtNodes = [];
   var emtShape = '';
@@ -361,7 +361,7 @@
     for (var b = 0; b < emt.stops.length; b++) {
       var stop = emt.stops[b];
       var node = emtNodes[b];
-      setText(node.title, stop.name + ' (' + stop.id + ')' + (stop.message ? ' · ' + stop.message : ''));
+      setText(node.title, stop.name + ' (' + stop.number + ')' + (stop.message ? ' · ' + stop.message : ''));
       var visible = stop.arrivals.filter(function (a) { return a.far || a.arrivesAt >= now - BUS_GONE_MS; });
       for (var i = 0; i < node.rows.length; i++) {
         var n = node.rows[i];

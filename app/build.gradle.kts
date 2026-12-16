@@ -14,8 +14,8 @@ android {
         applicationId = "com.n3k0chan.panelcasa"
         minSdk = 24
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
     }
 
     // Firma de publicación, fuera del repositorio, en la carpeta de credenciales del contenedor.

@@ -8,6 +8,7 @@ import kotlin.math.sqrt
 /**
  * Paradas de la EMT empaquetadas en la app (sacadas del GTFS abierto de la EMT, licencia ODC-BY), para
  * buscar en el mapa sin red ni cuenta. Una línea por parada: `número|nombre|latitud|longitud`.
+ * Las paradas que devuelve llevan el código del CRTM («6_72»).
  * ~4.900 paradas en arrays planos: unos 200 KB de memoria, solo mientras el mapa está abierto.
  */
 class StopIndex private constructor(
@@ -31,13 +32,14 @@ class StopIndex private constructor(
             if (d2 <= r2) hits.add(i to d2)
         }
         return hits.sortedBy { it.second }.take(limit).map { (i, d2) ->
-            EmtStop(ids[i], names[i], lats[i], lons[i], meters = sqrt(d2).roundToInt())
+            EmtStop("6_" + ids[i], names[i], lats[i], lons[i], meters = sqrt(d2).roundToInt())
         }
     }
 
-    fun byId(id: String): EmtStop? {
-        val i = ids.indexOf(id)
-        return if (i < 0) null else EmtStop(ids[i], names[i], lats[i], lons[i])
+    /** Por número de la marquesina («72»). */
+    fun byNumber(number: String): EmtStop? {
+        val i = ids.indexOf(number)
+        return if (i < 0) null else EmtStop("6_" + ids[i], names[i], lats[i], lons[i])
     }
 
     companion object {

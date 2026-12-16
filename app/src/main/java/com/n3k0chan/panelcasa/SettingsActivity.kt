@@ -91,13 +91,13 @@ class SettingsActivity : Activity() {
             startActivity(Intent(this, ColumnsActivity::class.java))
         })
 
-        // Autobuses EMT
-        c.addView(Ui.title(this, "Autobuses EMT"))
+        // Autobuses
+        c.addView(Ui.title(this, "Autobuses"))
         val stops = p.emtStops
-        c.addView(Ui.row(this, "Paradas", if (stops.isEmpty()) "Ninguna · Toca para añadir por número o en el mapa" else stops.joinToString(", ") { "${it.name} (${it.id})" }) {
+        c.addView(Ui.row(this, "Paradas", if (stops.isEmpty()) "Ninguna · Toca para añadir por número o en el mapa" else stops.joinToString(", ") { "${it.shown} (${it.number})" }) {
             startActivity(Intent(this, EmtStopsActivity::class.java))
         })
-        c.addView(Ui.text(this, "Tiempos de llegada del Consorcio Regional de Transportes de Madrid. No hace falta cuenta.", 15f).apply {
+        c.addView(Ui.text(this, "EMT de Madrid e interurbanos (Leganés, Fuenlabrada, Getafe…). Tiempos del Consorcio Regional de Transportes de Madrid, sin cuenta. Los urbanos de otros municipios no tienen tiempos.", 15f).apply {
             setPadding(Ui.dp(this@SettingsActivity, 12), 0, Ui.dp(this@SettingsActivity, 12), 0)
         })
 
@@ -175,7 +175,7 @@ class SettingsActivity : Activity() {
                 build()
             })
         }
-        c.addView(Ui.text(this, "Datos: Renfe (CC BY 4.0) · Open-Meteo.com (CC BY 4.0) · Consorcio de Transportes de Madrid · Paradas: EMT Madrid (ODC-BY) · Mapa © colaboradores de OpenStreetMap · Versión ${versionName()}", 14f).apply {
+        c.addView(Ui.text(this, "Datos: Renfe (CC BY 4.0) · Open-Meteo.com (CC BY 4.0) · Autobuses: Powered by CRTM (www.crtm.es), datos explotados · Paradas EMT: EMT Madrid (ODC-BY) · Mapa © colaboradores de OpenStreetMap · Versión ${versionName()}", 14f).apply {
             setPadding(0, Ui.dp(this@SettingsActivity, 24), 0, 0)
         })
     }

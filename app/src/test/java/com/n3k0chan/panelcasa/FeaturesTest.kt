@@ -182,9 +182,21 @@ class EmtPrefsTest {
     @Test
     fun stopsKeepOrderWithoutDuplicates() {
         val p = ApplicationProvider.getApplicationContext<PanelApp>().prefs
-        p.emtStops = listOf(EmtStop("72", "Cibeles", lines = listOf("27")), EmtStop("1834", "Atocha"), EmtStop("72", "Otra"))
-        assertEquals(listOf("72", "1834"), p.emtStops.map { it.id })
+        p.emtStops = listOf(EmtStop("6_72", "Cibeles", lines = listOf("27")), EmtStop("8_07901", "Av. Fuenlabrada", alias = "Al trabajo"), EmtStop("6_72", "Otra"))
+        assertEquals(listOf("6_72", "8_07901"), p.emtStops.map { it.id })
         assertEquals(listOf("27"), p.emtStops[0].lines)
+        assertEquals("Al trabajo", p.emtStops[1].shown)
+    }
+
+    @Test
+    fun stopsSavedByVersion3BecomeEmtCodes() {
+        val ctx = ApplicationProvider.getApplicationContext<PanelApp>()
+        ctx.getSharedPreferences("panel", android.content.Context.MODE_PRIVATE).edit()
+            .putString("emt_stops", """[{"id":"72","name":"Cibeles","lat":40.42,"lon":-3.69,"lines":["27"],"meters":-1}]""").commit()
+        val stop = ctx.prefs.emtStops.single()
+        assertEquals("6_72", stop.id)
+        assertEquals("72", stop.number)
+        assertEquals("Cibeles", stop.shown)
     }
 }
 
@@ -196,6 +208,6 @@ class EmtStopsAssetTest {
         val ctx = ApplicationProvider.getApplicationContext<PanelApp>()
         val index = ctx.assets.open(MapPickerActivity.STOPS_ASSET).bufferedReader().use { com.n3k0chan.panelcasa.emt.StopIndex.read(it) }
         assertTrue(index.size > 4000)
-        assertEquals("72", index.near(40.42031, -3.69214, 50).first().id)
+        assertEquals("6_72", index.near(40.42031, -3.69214, 50).first().id)
     }
 }

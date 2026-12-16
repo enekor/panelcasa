@@ -55,7 +55,15 @@ data class EmtBoard(val stops: List<EmtStopBoard>)
 
 /** [okAt]: última respuesta buena de esa parada; [message]: error de la última consulta, si lo hubo. */
 @Serializable
-data class EmtStopBoard(val id: String, val name: String, val arrivals: List<BusArrival>, val okAt: Long, val message: String?)
+data class EmtStopBoard(
+    val id: String,
+    val name: String,
+    val arrivals: List<BusArrival>,
+    val okAt: Long,
+    val message: String?,
+    /** Número de la marquesina («72», «07901»), para el título. */
+    val number: String = "",
+)
 
 /**
  * Obtiene y combina los datos. Los ciclos de red solo corren mientras el launcher está visible, y cada uno
@@ -125,7 +133,7 @@ class DataEngine(
         val meta = renfe.meta()
         val version = meta.lastModified?.let { MeteoRepository.parseHttpDate(it) }?.let { fmt.format(java.util.Date(it)) } ?: "sin descargar"
         return "Horario de Renfe del $version (comprobado ${at(meta.checkedAt)})\n" +
-            "Tiempo real: ${at(realtimeOkAt)} · Meteo: ${at(meteoOkAt)} · EMT: ${at(emtOkAt)}"
+            "Tiempo real: ${at(realtimeOkAt)} · Meteo: ${at(meteoOkAt)} · Autobuses: ${at(emtOkAt)}"
     }
 
     /** Panel visible: ciclos de red en marcha para las columnas que se ven. */
@@ -267,7 +275,7 @@ class DataEngine(
     private suspend fun refreshEmt() {
         val stops = prefs.emtStops
         if (stops.isEmpty()) {
-            emtMessage = "Añade paradas en ajustes (rueda dentada → Autobuses EMT)."
+            emtMessage = "Añade paradas en ajustes (rueda dentada → Autobuses)."
             return
         }
         emtMessage = null
@@ -278,16 +286,16 @@ class DataEngine(
             result[stop.id] = try {
                 val list = withContext(Dispatchers.IO) { emt.arrivals(stop.id) }
                 anyOk = true
-                EmtStopBoard(stop.id, stop.name, list, clock(), null)
+                EmtStopBoard(stop.id, stop.shown, list, clock(), null, stop.number)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: EmtException) {
                 // Parada que ya no existe: se dice en su bloque y se siguen consultando las demás.
                 diagnostics.error("EMT parada ${stop.id}", e)
-                (previous ?: EmtStopBoard(stop.id, stop.name, emptyList(), 0, null)).copy(message = e.message)
+                (previous ?: EmtStopBoard(stop.id, stop.shown, emptyList(), 0, null, stop.number)).copy(message = e.message)
             } catch (e: Exception) {
                 diagnostics.error("EMT parada ${stop.id}", e)
-                (previous ?: EmtStopBoard(stop.id, stop.name, emptyList(), 0, null)).copy(message = "Sin datos de la EMT")
+                (previous ?: EmtStopBoard(stop.id, stop.shown, emptyList(), 0, null, stop.number)).copy(message = "Sin datos")
             }
         }
         emtArrivals = result
@@ -477,7 +485,7 @@ class DataEngine(
                 meteoStatus = PanelState.Status(meteoOkAt, resumedAt, meteoMessage),
                 columns = columns,
                 columnStart = columnStart,
-                emt = if (emtStops.isEmpty()) null else EmtBoard(emtStops.map { s -> emtData[s.id] ?: EmtStopBoard(s.id, s.name, emptyList(), 0, null) }),
+                emt = if (emtStops.isEmpty()) null else EmtBoard(emtStops.map { s -> emtData[s.id]?.copy(name = s.shown) ?: EmtStopBoard(s.id, s.shown, emptyList(), 0, null, s.number) }),
                 emtStatus = PanelState.Status(emtOkAt, resumedAt, emtMessage),
                 timers = timerList,
             )

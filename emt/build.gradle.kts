@@ -14,10 +14,10 @@ dependencies {
 }
 
 tasks.register<JavaExec>("smoke") {
-    description = "Prueba real contra el servicio de llegadas del CRTM (sin cuenta): -Pstop=<número de parada>"
+    description = "Prueba real contra el servicio de llegadas del CRTM (sin cuenta): -Pstop=<código: 6_72, 8_07901>"
     classpath = sourceSets["test"].runtimeClasspath
     mainClass.set("com.n3k0chan.panelcasa.emt.SmokeKt")
-    args = listOf((project.findProperty("stop") ?: "72") as String)
+    args = listOf((project.findProperty("stop") ?: "6_72") as String)
 }
 
 tasks.register<JavaExec>("stops") {
