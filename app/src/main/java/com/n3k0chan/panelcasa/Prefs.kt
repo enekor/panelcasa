@@ -1,7 +1,10 @@
 package com.n3k0chan.panelcasa
 
 import android.content.Context
+import com.n3k0chan.panelcasa.emt.EmtStop
 import com.n3k0chan.panelcasa.renfe.DisplayMode
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 
 /** Ajustes del usuario. Sin secretos: no hay tokens ni cuentas. */
 class Prefs(context: Context) {
@@ -24,6 +27,33 @@ class Prefs(context: Context) {
     var trainsSingleList: Int
         get() = sp.getInt(KEY_SINGLE_LIST, 4).coerceIn(1, MAX_TRAINS)
         set(v) = sp.edit().putInt(KEY_SINGLE_LIST, v.coerceIn(1, MAX_TRAINS)).apply()
+
+    /** Columnas del panel, en orden. */
+    var columns: List<String>
+        get() = Columns.parse(sp.getString(KEY_COLUMNS, null))
+        set(v) = sp.edit().putString(KEY_COLUMNS, Columns.parse(v.joinToString(",")).joinToString(",")).apply()
+
+    /** Primera columna visible: el panel se queda donde se dejó, también tras reiniciar. */
+    var columnStart: Int
+        get() = Columns.clampStart(sp.getInt(KEY_COLUMN_START, 0), columns.size)
+        set(v) = sp.edit().putInt(KEY_COLUMN_START, v).apply()
+
+    /** Paradas de la EMT registradas, en el orden de la columna. */
+    var emtStops: List<EmtStop>
+        get() = runCatching { json.decodeFromString(stopsSerializer, sp.getString(KEY_EMT_STOPS, null) ?: "[]") }.getOrDefault(emptyList())
+        set(v) = sp.edit().putString(KEY_EMT_STOPS, json.encodeToString(stopsSerializer, v.distinctBy { it.id })).apply()
+
+    /** Temporizadores en marcha o sonando, en JSON (ver [Timers]). */
+    var timersJson: String
+        get() = sp.getString(KEY_TIMERS, null) ?: "[]"
+        set(v) = sp.edit().putString(KEY_TIMERS, v).apply()
+
+    /** Siguiente identificador de temporizador (también es el código de su alarma). */
+    fun nextTimerId(): Int {
+        val id = sp.getInt(KEY_TIMER_SEQ, 0).let { if (it >= 1_000_000) 1 else it + 1 }
+        sp.edit().putInt(KEY_TIMER_SEQ, id).apply()
+        return id
+    }
 
     /** Coordenadas manuales para la meteo; null = las de la estación. */
     var manualCoords: Pair<Double, Double>?
@@ -53,6 +83,13 @@ class Prefs(context: Context) {
     companion object {
         /** Límite de trenes por bloque: suficiente para ver más de una hora en un nudo como Atocha. */
         const val MAX_TRAINS = 30
+        private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        private val stopsSerializer = ListSerializer(EmtStop.serializer())
+        private const val KEY_COLUMNS = "columns"
+        private const val KEY_COLUMN_START = "column_start"
+        private const val KEY_EMT_STOPS = "emt_stops"
+        private const val KEY_TIMERS = "timers"
+        private const val KEY_TIMER_SEQ = "timer_seq"
         private const val KEY_PER_DIRECTION = "trains_per_direction"
         private const val KEY_SINGLE_LIST = "trains_single_list"
         private const val KEY_STATION = "station_id"

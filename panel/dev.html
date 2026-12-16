@@ -8,7 +8,7 @@
 </head>
 <body>
 <main id="panel" class="panel">
-  <section class="col col-meteo" aria-label="Tiempo">
+  <section class="col col-meteo" data-col="meteo" data-class="col col-meteo" aria-label="Tiempo">
     <div class="clock">
       <div id="clock-time" class="clock-time">--:--</div>
       <div id="clock-date" class="clock-date"></div>
@@ -20,8 +20,9 @@
     <div id="hours" class="hours"></div>
     <div id="days" class="days"></div>
     <div id="meteo-msg" class="msg" hidden></div>
+    <footer class="credits">Datos: Open-Meteo.com</footer>
   </section>
-  <section class="col col-renfe" aria-label="Trenes">
+  <section class="col col-renfe" data-col="renfe" data-class="col col-renfe" aria-label="Trenes">
     <header class="renfe-head">
       <div id="station" class="station">Cercanías</div>
       <div id="stale" class="stale" hidden></div>
@@ -29,8 +30,26 @@
     <div id="blocks" class="blocks"></div>
     <div id="renfe-msg" class="msg" hidden></div>
     <div id="alerts" class="alerts" hidden></div>
-    <footer class="credits">Datos: Renfe · Open-Meteo.com</footer>
+    <footer class="credits">Datos: Renfe</footer>
   </section>
+  <section class="col col-emt" data-col="emt" data-class="col col-emt" aria-label="Autobuses" hidden>
+    <header class="renfe-head">
+      <div class="station">Autobuses EMT</div>
+      <div id="emt-stale" class="stale" hidden></div>
+    </header>
+    <div id="emt-blocks" class="blocks"></div>
+    <div id="emt-msg" class="msg" hidden></div>
+    <footer class="credits">Datos: Consorcio de Transportes de Madrid · EMT Madrid</footer>
+  </section>
+  <section class="col col-timers" data-col="timers" data-class="col col-timers" aria-label="Temporizadores" hidden>
+    <header class="renfe-head">
+      <div class="station">Temporizadores</div>
+    </header>
+    <div id="timer-list" class="timer-list"></div>
+    <div id="timer-empty" class="msg">Toca un tiempo para empezar.</div>
+    <div id="timer-presets" class="presets"></div>
+  </section>
+  <div id="dots" class="dots" hidden></div>
 </main>
 <script src="icons.js"></script>
 <script src="app.js"></script>

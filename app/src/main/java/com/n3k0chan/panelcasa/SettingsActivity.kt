@@ -17,12 +17,18 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Toast
 import com.n3k0chan.panelcasa.renfe.DisplayMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Ajustes nativos. Se abre desde la rueda dentada del panel lateral. */
 class SettingsActivity : Activity() {
     private lateinit var app: PanelApp
     private lateinit var stationRow: LinearLayout
     private lateinit var content: LinearLayout
+    private val scope = MainScope()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,6 +82,22 @@ class SettingsActivity : Activity() {
             app.engine.republish()
         })
         c.addView(Ui.text(this, "Si no caben en pantalla, la columna de trenes se desplaza con el dedo y vuelve arriba sola al medio minuto.", 15f).apply {
+            setPadding(Ui.dp(this@SettingsActivity, 12), 0, Ui.dp(this@SettingsActivity, 12), 0)
+        })
+
+        // Columnas
+        c.addView(Ui.title(this, "Columnas del panel"))
+        c.addView(Ui.row(this, p.columns.joinToString(" · ") { Columns.label(it) }, "Se ven de dos en dos; desliza en el panel para avanzar. Toca para elegir y ordenar") {
+            startActivity(Intent(this, ColumnsActivity::class.java))
+        })
+
+        // Autobuses EMT
+        c.addView(Ui.title(this, "Autobuses EMT"))
+        val stops = p.emtStops
+        c.addView(Ui.row(this, "Paradas", if (stops.isEmpty()) "Ninguna · Toca para añadir por número o en el mapa" else stops.joinToString(", ") { "${it.name} (${it.id})" }) {
+            startActivity(Intent(this, EmtStopsActivity::class.java))
+        })
+        c.addView(Ui.text(this, "Tiempos de llegada del Consorcio Regional de Transportes de Madrid. No hace falta cuenta.", 15f).apply {
             setPadding(Ui.dp(this@SettingsActivity, 12), 0, Ui.dp(this@SettingsActivity, 12), 0)
         })
 
@@ -153,9 +175,14 @@ class SettingsActivity : Activity() {
                 build()
             })
         }
-        c.addView(Ui.text(this, "Datos: Renfe (CC BY 4.0) · Open-Meteo.com (CC BY 4.0) · Versión ${versionName()}", 14f).apply {
+        c.addView(Ui.text(this, "Datos: Renfe (CC BY 4.0) · Open-Meteo.com (CC BY 4.0) · Consorcio de Transportes de Madrid · Paradas: EMT Madrid (ODC-BY) · Mapa © colaboradores de OpenStreetMap · Versión ${versionName()}", 14f).apply {
             setPadding(0, Ui.dp(this@SettingsActivity, 24), 0, 0)
         })
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
     }
 
     private fun brightnessText(v: Int) = if (v < 0) "Brillo del panel: el del sistema" else "Brillo del panel: $v %"

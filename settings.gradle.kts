@@ -16,4 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "panelcasa"
 
-include(":net", ":renfe", ":meteo", ":app")
+include(":net", ":renfe", ":meteo", ":emt", ":app")

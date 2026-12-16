@@ -1,6 +1,7 @@
 package com.n3k0chan.panelcasa
 
 import android.app.Application
+import com.n3k0chan.panelcasa.emt.EmtClient
 import com.n3k0chan.panelcasa.meteo.MeteoRepository
 import com.n3k0chan.panelcasa.net.BundledRootsTrustManager
 import com.n3k0chan.panelcasa.net.Fetcher
@@ -20,16 +21,27 @@ open class PanelApp : Application() {
         private set
     lateinit var engine: DataEngine
         private set
+    lateinit var timers: Timers
+        private set
+    lateinit var emt: EmtClient
+        private set
+    /** Cliente HTTP con la identificación y las raíces de la app; también lo usa el mapa para las teselas. */
+    lateinit var fetcher: Fetcher
+        private set
 
     override fun onCreate() {
         super.onCreate()
         prefs = Prefs(this)
         diagnostics = Diagnostics(this)
-        val fetcher = createFetcher()
+        fetcher = createFetcher()
+        timers = Timers(this, prefs).also { it.restore() }
+        emt = EmtClient(fetcher)
         engine = DataEngine(
             prefs = prefs,
             renfe = RenfeRepository(File(filesDir, "renfe"), fetcher),
             meteo = MeteoRepository(File(filesDir, "meteo"), fetcher),
+            emt = emt,
+            timers = timers,
             diagnostics = diagnostics,
         )
         engine.init()
@@ -61,7 +73,7 @@ open class PanelApp : Application() {
     }
 
     companion object {
-        /** Identificación de la app en las peticiones (Renfe, Open-Meteo). */
+        /** Identificación de la app en las peticiones (Renfe, Open-Meteo, EMT, teselas de OpenStreetMap). */
         const val USER_AGENT = "pepe/1.0 pepe42rdh@hotmail.com"
         const val TAG = "PanelCasa"
 

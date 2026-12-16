@@ -6,6 +6,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.media.RingtoneManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -37,6 +40,9 @@ class MainActivity : Activity() {
     private lateinit var sidebar: Sidebar
     private lateinit var webContainer: FrameLayout
     private lateinit var errorView: TextView
+    private lateinit var ringView: TextView
+    private var ringPlayer: MediaPlayer? = null
+    private val ringTimeout = Runnable { app.timers.stopRinging() }
     private var webView: WebView? = null
     private var pageReady = false
     private var stationPrompted = false
@@ -87,6 +93,19 @@ class MainActivity : Activity() {
         }
         createWebView()
         webContainer.addView(errorView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
+        // Aviso de temporizador terminado: por encima de todo, también del panel lateral. Se para al tocarlo.
+        ringView = TextView(this).apply {
+            tag = "timer-ring"
+            setTextColor(0xFF1A1300.toInt())
+            setBackgroundColor(0xFFF2B632.toInt())
+            textSize = 40f
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+            isClickable = true
+            setOnClickListener { app.timers.stopRinging() }
+        }
+        root.addView(ringView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         setContentView(root)
 
         if (!app.prefs.pinnedInitialized) {
@@ -111,6 +130,56 @@ class MainActivity : Activity() {
         app.diagnostics.event("Launcher creado · columna de casa: ${if (homeEnabled) "sí" else "no"} · WebView ${app.diagnostics.webViewVersion}")
 
         scope.launch { app.engine.panel.collect { push(it) } }
+        scope.launch { app.timers.state.collect { updateRinging(it) } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        // ACTION_TIMER: lo trae TimerReceiver; el aviso lo muestra updateRinging al cambiar el estado.
+    }
+
+    /** Muestra el aviso, enciende la pantalla y suena mientras haya algún temporizador terminado. */
+    @Suppress("DEPRECATION")
+    private fun updateRinging(list: List<TimerItem>) {
+        val ringing = list.filter { it.ringing }
+        if (ringing.isEmpty()) {
+            if (ringView.visibility != View.GONE) ringView.visibility = View.GONE
+            window.clearFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+            handler.removeCallbacks(ringTimeout)
+            stopSound()
+            return
+        }
+        val what = ringing.joinToString(" · ") { "de " + Ui.duration(it.duration) }
+        ringView.text = "Temporizador terminado\n$what\n\nToca para parar"
+        ringView.visibility = View.VISIBLE
+        // Encender la pantalla y mostrarse sobre la pantalla de bloqueo (sin permisos en Android 7).
+        window.addFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+        if (ringPlayer == null) startSound()
+        // Como mucho 2 minutos desde el último que empezó a sonar.
+        val last = ringing.maxOf { it.endsAt }
+        handler.removeCallbacks(ringTimeout)
+        handler.postDelayed(ringTimeout, (last + Timers.RING_MAX_MS - System.currentTimeMillis()).coerceIn(1_000L, Timers.RING_MAX_MS))
+    }
+
+    private fun startSound() {
+        val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            ?: return
+        ringPlayer = runCatching {
+            MediaPlayer().apply {
+                setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                setDataSource(this@MainActivity, uri)
+                isLooping = true
+                prepare()
+                start()
+            }
+        }.onFailure { app.diagnostics.error("sonido del temporizador", it) }.getOrNull()
+    }
+
+    private fun stopSound() {
+        ringPlayer?.let { runCatching { it.stop() }; it.release() }
+        ringPlayer = null
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -136,6 +205,7 @@ class MainActivity : Activity() {
                 allowContentAccess = false
             }
             webViewClient = PanelClient()
+            addJavascriptInterface(PanelBridge(app), PanelBridge.NAME)
         }
         webView = wv
         if (!active) wv.onPause()
@@ -248,6 +318,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         scope.cancel()
+        stopSound()
         handler.removeCallbacksAndMessages(null)
         runCatching { unregisterReceiver(packageReceiver) }
         webView?.destroy()
@@ -286,6 +357,7 @@ class MainActivity : Activity() {
 
     companion object {
         const val PANEL_URL = "file:///android_asset/panel/index.html"
+        const val ACTION_TIMER = "com.n3k0chan.panelcasa.TIMER"
 
         /** Prueba del motor web (fase 0): lo que necesita el panel, medido dentro del propio WebView. */
         private const val FEATURES_JS = """(function(){

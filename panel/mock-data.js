@@ -4,7 +4,11 @@
    &stale=1    sin conexión desde hace 10 min
    &alerts=1   con avisos
    &empty=1    sin datos todavía
-   &n=8        trenes por bloque (más de los que caben: la lista se desplaza) */
+   &n=8        trenes por bloque (más de los que caben: la lista se desplaza)
+   &cols=…     orden de columnas (meteo,renfe,emt,timers por defecto)
+   &col=1      primera columna visible (deslizar con el ratón no funciona: usar este parámetro)
+   &timers=1   con temporizadores en marcha y uno sonando
+   &noemt=1    sin paradas de la EMT registradas */
 (function () {
   'use strict';
   var q = {};
@@ -88,6 +92,21 @@
     ],
   };
 
+  function bus(line, dest, inMin, dist, far) {
+    return { line: line, destination: dest, arrivesAt: now + inMin * MIN, distance: dist, far: !!far };
+  }
+  var emt = q.noemt === '1' ? null : { stops: [
+    { id: '72', name: 'Cibeles-Casa de América', okAt: now, message: null, arrivals: [
+      bus('27', 'Plaza Castilla', 0.5, 120), bus('N2', 'Moncloa', 4, 980), bus('150', 'Virgen del Cortijo', 7, 1730),
+      bus('27', 'Plaza Castilla', 12, 3100), bus('150', 'Virgen del Cortijo', 20, 0, true) ] },
+    { id: '1834', name: 'Atocha', okAt: now, message: null, arrivals: [bus('14', 'Conde de Casal', 3, 640), bus('C1', 'Circular', 9, 2100)] },
+  ] };
+  var timers = q.timers === '1' ? [
+    { id: 3, duration: 5 * MIN, endsAt: now - 2000, ringing: true },
+    { id: 1, duration: 10 * MIN, endsAt: now + 7 * MIN + 12000, ringing: false },
+    { id: 2, duration: 90 * MIN, endsAt: now + 63 * MIN, ringing: false },
+  ] : [];
+
   var data = q.empty === '1' ? {
     renfe: null, renfeStatus: { okAt: 0, startedAt: now, message: 'Descargando el horario de Renfe…' },
     meteo: null, meteoStatus: { okAt: 0, message: null },
@@ -97,6 +116,25 @@
     meteo: meteo,
     meteoStatus: { okAt: now, message: null },
   };
+  data.columns = q.cols ? q.cols.split(',') : ['meteo', 'renfe', 'emt', 'timers'];
+  data.columnStart = Number(q.col) || 0;
+  data.emt = emt;
+  data.emtStatus = { okAt: now, startedAt: now, message: emt ? null : 'Añade paradas en ajustes (rueda dentada → Autobuses EMT).' };
+  data.timers = timers;
 
-  window.panel.update(data);
+  // Sustituto de la app nativa: los botones de los temporizadores funcionan también en el navegador.
+  var seq = 10;
+  function push() { window.panel.update(JSON.parse(JSON.stringify(data))); }
+  window.PanelNative = {
+    columnsShown: function (csv, start) { data.columnStart = start; },
+    startTimer: function (sec) { data.timers.push({ id: ++seq, duration: sec * 1000, endsAt: Date.now() + sec * 1000, ringing: false }); push(); },
+    addToTimer: function (id, sec) {
+      data.timers.forEach(function (t) { if (t.id === id) { t.endsAt = (t.ringing ? Date.now() : t.endsAt) + sec * 1000; t.ringing = false; } });
+      push();
+    },
+    cancelTimer: function (id) { data.timers = data.timers.filter(function (t) { return t.id !== id; }); push(); },
+    stopRinging: function () { data.timers = data.timers.filter(function (t) { return !t.ringing; }); push(); },
+  };
+
+  push();
 })();

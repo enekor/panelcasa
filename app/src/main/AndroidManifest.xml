@@ -65,6 +65,22 @@
             android:label="@string/all_apps"
             android:screenOrientation="sensorLandscape" />
         <activity
+            android:name=".ColumnsActivity"
+            android:exported="false"
+            android:label="Columnas del panel"
+            android:screenOrientation="sensorLandscape" />
+        <activity
+            android:name=".EmtStopsActivity"
+            android:exported="false"
+            android:label="Paradas de autobús"
+            android:screenOrientation="sensorLandscape"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".MapPickerActivity"
+            android:exported="false"
+            android:label="Elegir parada en el mapa"
+            android:screenOrientation="sensorLandscape" />
+        <activity
             android:name=".DiagnosticsActivity"
             android:exported="false"
             android:label="@string/diagnostics"
@@ -84,6 +100,11 @@
                 <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
             </intent-filter>
         </receiver>
+
+        <!-- Fin de un temporizador (alarma del sistema). Solo la usa la propia app. -->
+        <receiver
+            android:name=".TimerReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".BootReceiver"

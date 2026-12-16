@@ -14,8 +14,8 @@ android {
         applicationId = "com.n3k0chan.panelcasa"
         minSdk = 24
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
     }
 
     // Firma de publicación, fuera del repositorio, en la carpeta de credenciales del contenedor.
@@ -79,6 +79,7 @@ tasks.named("preBuild") { dependsOn(copyPanel) }
 dependencies {
     implementation(project(":renfe"))
     implementation(project(":meteo"))
+    implementation(project(":emt"))
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")

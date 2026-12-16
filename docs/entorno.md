@@ -50,6 +50,22 @@ Datos recogidos en la fase 0 (19/11/2026). Lo marcado como «pendiente» necesit
 
 Motivo del cambio: fuera de los países nórdicos, Met.no solo actualiza la previsión cada 6 horas («for the rest of the world every 6 hours», documentación de Locationforecast 2.0) y Eneko la notaba menos exacta que la del móvil.
 
+## Autobuses EMT (desde el 16/12/2026)
+
+- **Llegadas: servicio del Consorcio Regional de Transportes de Madrid (CRTM)**, el de «Próximas llegadas» de su web. Sin cuenta ni clave. No está documentado: si cambia, no lo detectan las pruebas (usan respuestas guardadas), sino `./gradlew :emt:smoke` (prueba real) y el diagnóstico de la app.
+  - `GET https://www.crtm.es/widgets/api/GetStopsTimes.php?codStop=6_{parada}&type=1&orderBy=2&stopTimesByIti=3` → `stopTimes.times.Time[]` con `line.shortDescription`, `destination` y `time` (ISO con zona). Las paradas de la EMT son el modo 6: la 72 de la marquesina es `6_72`.
+  - `GET https://www.crtm.es/widgets/api/GetStopsInformation.php?codStop=6_{parada}` → `stops.StopInformation` con `name`, `coordinates` y `lines.Line[]`. Parada inexistente: `{"stops":{}}`.
+  - Es XML convertido a JSON: una lista con un solo elemento llega como objeto. Una parada inexistente en GetStopsTimes da HTTP 502 `service_unavailable`, igual que una caída.
+  - No da la distancia del autobús ni si la hora es estimada o programada.
+  - Certificado: GlobalSign GCC R46 OV TLS CA 2025 → GlobalSign Root R46, sin la firma cruzada con R3: Android 7.0 no tiene R46, así que va empaquetada (`res/raw/globalsign_root_r46.pem`, SHA-256 4F:A3:12:6D:…:40:C9, igual en globalsign.com y en la cadena servida).
+- **Descartado: API MobilityLabs de la EMT** (`openapi.emtmadrid.es`). Exige cuenta, también para las llegadas, y el registro pide teléfono.
+- **Lista de paradas para el mapa:** GTFS abierto de la EMT (21 MB, licencia ODC-BY): `https://datos.emtmadrid.es/dataset/9b23259a-4491-494b-9695-36a7709b2c12/resource/3cba2058-9833-422c-a704-bf992d31d2ee/download/gtfs_emt.zip`. De `stops.txt` se empaquetan número, nombre y coordenadas (`app/src/main/assets/emt/paradas.txt`, ~4.900 paradas, 236 KB; 15/12/2026). Regenerar: `./gradlew :emt:stops -Pzip=/ruta/gtfs_emt.zip`. Las paradas nuevas que falten se pueden añadir igualmente por número.
+
+## Mapa de paradas (OpenStreetMap)
+
+- Teselas `https://tile.openstreetmap.org/{z}/{x}/{y}.png`, solo en la pantalla de elegir parada. Las descarga la app (`TileCache`), no el WebView, para mandar el User-Agent de la app (lo exigen las normas de uso de OSM) y validar con las raíces empaquetadas. Caché de 30 días y como mucho 1.500 teselas (~25 MB) en la caché de la app. Atribución «© colaboradores de OpenStreetMap» en el mapa.
+- Certificado: GlobalSign Atlas R46 → GlobalSign Root R46, firmada por GlobalSign Root R3, que está en el almacén de Android 7.0.
+
 ## MET Norway (hasta el 15/12/2026, ya no se usa)
 
 - `https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=…&lon=…` (4 decimales como máximo).

@@ -2,6 +2,7 @@
 <!--
   Android 7.0 no trae algunas raíces actuales. Se añaden como anclas de confianza ADICIONALES a las del sistema:
   - ISRG Root X1/X2 (Let's Encrypt): api.open-meteo.com (cadena YR1 → Root YR → ISRG Root X1).
+  - GlobalSign Root R46: www.crtm.es (llegadas de la EMT), que no envía la firma cruzada con GlobalSign R3.
   - HARICA TLS RSA/ECC Root CA 2021: api.met.no, que ya no se usa; se conservan por si se vuelve a él.
   La validación de cadena, nombre y caducidad sigue completa. Sin tráfico en claro y sin excepciones por host.
 -->
@@ -13,6 +14,7 @@
             <certificates src="@raw/harica_tls_ecc_root_2021" />
             <certificates src="@raw/isrg_root_x1" />
             <certificates src="@raw/isrg_root_x2" />
+            <certificates src="@raw/globalsign_root_r46" />
         </trust-anchors>
     </base-config>
 </network-security-config>

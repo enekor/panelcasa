@@ -24,6 +24,19 @@ interface Fetcher {
         onProgress: ((Long, Long) -> Unit)? = null,
     ): Response
 
+    /**
+     * Petición con método, cabeceras y cuerpo propios (APIs con sesión, como la de la EMT).
+     * Devuelve el cuerpo también en los errores HTTP, porque esas APIs explican ahí el motivo.
+     */
+    @Throws(IOException::class)
+    fun send(
+        method: String,
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+        body: ByteArray? = null,
+        maxBytes: Int = 1024 * 1024,
+    ): Response = throw UnsupportedOperationException("send no disponible")
+
     class Response(
         val code: Int,
         val body: ByteArray?,
@@ -96,6 +109,25 @@ class HttpFetcher(
                 if (!tmp.renameTo(dest)) throw IOException("No se puede renombrar $tmp")
             }
             return Fetcher.Response(code, null, conn.getHeaderField("ETag"), conn.getHeaderField("Last-Modified"), conn.getHeaderField("Expires"))
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    override fun send(method: String, url: String, headers: Map<String, String>, body: ByteArray?, maxBytes: Int): Fetcher.Response {
+        val conn = open(url, null, null)
+        try {
+            conn.requestMethod = method
+            for ((k, v) in headers) conn.setRequestProperty(k, v)
+            if (body != null) {
+                conn.doOutput = true
+                conn.setFixedLengthStreamingMode(body.size)
+                conn.outputStream.use { it.write(body) }
+            }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val data = stream?.use { readLimited(it, maxBytes) }
+            return Fetcher.Response(code, data, conn.getHeaderField("ETag"), conn.getHeaderField("Last-Modified"), conn.getHeaderField("Expires"))
         } finally {
             conn.disconnect()
         }

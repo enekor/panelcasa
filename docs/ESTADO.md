@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Última actualización: 15/12/2026.
+Última actualización: 16/12/2026.
 
 | Fase | Estado |
 | --- | --- |
@@ -11,6 +11,14 @@
 | 4 — App launcher | Hecha en el contenedor. Pendiente: verificación en la tablet |
 | 5 — Google Home | Aplazada por decisión de Eneko. La columna está oculta en todas las versiones (`VersionGate.HOME_MODULE_READY = false`) |
 | 6 — Robustez y entrega | Pendiente: necesita la tablet |
+
+## Cambios del 16/12/2026
+
+- **Columnas deslizables:** el panel tiene ahora cuatro columnas (tiempo, Renfe, autobuses EMT y temporizadores), se ven de dos en dos y se avanza deslizando a izquierda o derecha. Cuáles salen y su orden, en ajustes. Se queda donde se deja (decisión de Eneko), también tras reiniciar.
+- **Solo se consulta lo que se ve:** Renfe, meteo y EMT piden datos solo con su columna a la vista; al volver a verla se refresca al momento, con un mínimo entre consultas (20 s Renfe, 15 s EMT) para no repetirlas al deslizar varias veces.
+- **Autobuses EMT:** varias paradas en una columna (decisión de Eneko), con los próximos autobuses y la cuenta atrás. Llegadas del servicio público del Consorcio de Transportes (sin cuenta: la API de la EMT pide registrarse con teléfono y Eneko no quiso). Paradas por número o en un mapa de OpenStreetMap con la lista de paradas empaquetada, que propone la más cercana al punto tocado.
+- **Temporizadores de cocina:** hasta 6, con alarma del sistema. Al terminar traen el panel al frente aunque haya otra app o la tablet esté bloqueada, encienden la pantalla y suenan hasta tocar (decisión de Eneko), 2 minutos como mucho. Sin permisos nuevos.
+- Pruebas: carrusel, temporizadores y mapa ejercitados en jsdom sin errores de JavaScript; falta verlos en la tablet.
 
 ## Cambios del 15/12/2026
 

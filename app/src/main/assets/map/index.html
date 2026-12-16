@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Elegir parada</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: #0f1317; color: #e8ecef; font-family: Roboto, Arial, sans-serif;
+    -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  #mapview { position: absolute; left: 0; top: 0; right: 0; bottom: 0; overflow: hidden; background: #d9d4cc; touch-action: none; }
+  #tiles, #marks { position: absolute; left: 0; top: 0; }
+  #tiles img { position: absolute; width: 256px; height: 256px; }
+  .stop { position: absolute; transform: translate(-50%, -100%); background: #1e73be; color: #fff; font-size: 15px; font-weight: 700;
+    padding: 4px 7px; border-radius: 6px; border: 2px solid #fff; white-space: nowrap; }
+  .stop.sel { background: #f2b632; color: #1a1300; }
+  .stop.added { background: #57c785; color: #0f1317; }
+  .pin { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: #ff6b5e; border: 3px solid #fff; }
+  .bar { position: absolute; left: 0; right: 0; top: 0; padding: 10px 14px; background: rgba(15, 19, 23, 0.88); font-size: 18px; }
+  .zoom { position: absolute; right: 14px; top: 64px; display: flex; flex-direction: column; gap: 10px; }
+  button { font-family: inherit; -webkit-appearance: none; appearance: none; border: 0; border-radius: 8px; }
+  .zoom button { width: 64px; height: 64px; font-size: 34px; background: #141a1f; color: #e8ecef; }
+  .zoom button:active, .card button:active { background: #3a4650; }
+  .card { position: absolute; left: 14px; right: 14px; bottom: 30px; padding: 14px 16px; background: #141a1f; border-radius: 10px;
+    display: flex; align-items: center; gap: 14px; }
+  .card .info { flex: 1; min-width: 0; }
+  .card .name { font-size: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card .sub { font-size: 16px; color: #a9b4bd; margin-top: 4px; }
+  .card button { font-size: 20px; min-height: 60px; padding: 0 20px; background: #57c785; color: #0f1317; font-weight: 700; }
+  .card button:disabled { background: #232b32; color: #a9b4bd; }
+  .attr { position: absolute; right: 4px; bottom: 2px; font-size: 12px; color: #333; background: rgba(255, 255, 255, 0.7); padding: 0 4px; }
+</style>
+</head>
+<body>
+<div id="mapview"><div id="tiles"></div><div id="marks"></div></div>
+<div id="bar" class="bar">Mueve el mapa y toca donde está tu parada.</div>
+<div class="zoom"><button id="zin" type="button">+</button><button id="zout" type="button">−</button></div>
+<div id="card" class="card" hidden>
+  <div class="info"><div id="cname" class="name"></div><div id="csub" class="sub"></div></div>
+  <button id="cadd" type="button">Añadir</button>
+</div>
+<div class="attr">© colaboradores de OpenStreetMap</div>
+<script>
+/* Mapa mínimo de teselas (Web Mercator) para Android 7: arrastrar, ampliar y tocar para buscar paradas.
+   Las teselas las sirve la app (MapPickerActivity); la búsqueda de paradas la hace la app con la API de la EMT. */
+(function () {
+  'use strict';
+  var TILE = 256;
+  var MIN_Z = 12;
+  var MAX_Z = 19;
+  var q = {};
+  location.search.replace(/^\?/, '').split('&').forEach(function (kv) { var p = kv.split('='); if (p[0]) q[p[0]] = decodeURIComponent(p[1] || ''); });
+
+  var map = document.getElementById('mapview');
+  var tilesEl = document.getElementById('tiles');
+  var marksEl = document.getElementById('marks');
+  var zoom = 17;
+  var center = project(Number(q.lat) || 40.4168, Number(q.lon) || -3.7038, zoom);
+  var tileImgs = {};
+  var stops = [];
+  var added = {};
+  var selected = null;
+  var pin = null;
+
+  function project(lat, lon, z) {
+    var s = TILE * Math.pow(2, z);
+    var r = Math.sin(lat * Math.PI / 180);
+    return { x: (lon + 180) / 360 * s, y: (0.5 - Math.log((1 + r) / (1 - r)) / (4 * Math.PI)) * s };
+  }
+  function unproject(p, z) {
+    var s = TILE * Math.pow(2, z);
+    var n = Math.PI - 2 * Math.PI * p.y / s;
+    return { lat: 180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))), lon: p.x / s * 360 - 180 };
+  }
+  function origin() { return { x: center.x - map.clientWidth / 2, y: center.y - map.clientHeight / 2 }; }
+
+  // ---------- teselas ----------
+
+  function render() {
+    var o = origin();
+    var n = Math.pow(2, zoom);
+    var need = {};
+    var x0 = Math.floor(o.x / TILE);
+    var y0 = Math.floor(o.y / TILE);
+    var x1 = Math.floor((o.x + map.clientWidth) / TILE);
+    var y1 = Math.floor((o.y + map.clientHeight) / TILE);
+    for (var ty = y0; ty <= y1; ty++) {
+      if (ty < 0 || ty >= n) continue;
+      for (var tx = x0; tx <= x1; tx++) {
+        var wx = ((tx % n) + n) % n;
+        var key = zoom + '/' + tx + '/' + ty;
+        need[key] = true;
+        var img = tileImgs[key];
+        if (!img) {
+          img = document.createElement('img');
+          img.src = 'https://tile.openstreetmap.org/' + zoom + '/' + wx + '/' + ty + '.png';
+          tilesEl.appendChild(img);
+          tileImgs[key] = img;
+        }
+        img.style.left = Math.round(tx * TILE - o.x) + 'px';
+        img.style.top = Math.round(ty * TILE - o.y) + 'px';
+      }
+    }
+    for (var k in tileImgs) {
+      if (!need[k]) { tilesEl.removeChild(tileImgs[k]); delete tileImgs[k]; }
+    }
+    placeMarks();
+  }
+
+  var pending = false;
+  function scheduleRender() {
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(function () { pending = false; render(); });
+  }
+
+  function setZoom(z, anchor) {
+    z = Math.max(MIN_Z, Math.min(MAX_Z, z));
+    if (z === zoom) return;
+    // Mantener quieto el punto bajo el dedo (o el centro) al cambiar de zoom.
+    var o = origin();
+    var a = anchor || { x: map.clientWidth / 2, y: map.clientHeight / 2 };
+    var geo = unproject({ x: o.x + a.x, y: o.y + a.y }, zoom);
+    var p = project(geo.lat, geo.lon, z);
+    center = { x: p.x - a.x + map.clientWidth / 2, y: p.y - a.y + map.clientHeight / 2 };
+    zoom = z;
+    render();
+  }
+
+  // ---------- marcas ----------
+
+  function placeMarks() {
+    var o = origin();
+    for (var i = 0; i < stops.length; i++) {
+      var s = stops[i];
+      var p = project(s.lat, s.lon, zoom);
+      s.el.style.left = Math.round(p.x - o.x) + 'px';
+      s.el.style.top = Math.round(p.y - o.y) + 'px';
+    }
+    if (pin) {
+      var pp = project(pin.lat, pin.lon, zoom);
+      pin.el.style.left = Math.round(pp.x - o.x) + 'px';
+      pin.el.style.top = Math.round(pp.y - o.y) + 'px';
+    }
+  }
+
+  function markClass(s) { return 'stop' + (added[s.id] ? ' added' : s === selected ? ' sel' : ''); }
+
+  function select(s) {
+    selected = s;
+    for (var i = 0; i < stops.length; i++) stops[i].el.className = markClass(stops[i]);
+    var card = document.getElementById('card');
+    card.hidden = !s;
+    if (!s) return;
+    document.getElementById('cname').textContent = s.name + ' (' + s.id + ')';
+    var sub = [];
+    if (s.lines.length) sub.push('Líneas ' + s.lines.join(', '));
+    if (s.meters >= 0) sub.push('a ' + s.meters + ' m del punto');
+    document.getElementById('csub').textContent = sub.join(' · ');
+    var btn = document.getElementById('cadd');
+    btn.disabled = !!added[s.id];
+    btn.textContent = added[s.id] ? 'Añadida ✓' : 'Añadir';
+  }
+
+  function setBar(text) { document.getElementById('bar').textContent = text; }
+
+  function search(lat, lon) {
+    if (!pin) {
+      pin = { el: document.createElement('div') };
+      pin.el.className = 'pin';
+      marksEl.appendChild(pin.el);
+    }
+    pin.lat = lat;
+    pin.lon = lon;
+    placeMarks();
+    setBar('Buscando paradas cerca de aquí…');
+    if (window.MapNative) window.MapNative.searchAround(lat, lon);
+  }
+
+  /** Lo llama la app con las paradas encontradas (ya ordenadas por distancia) y las ya registradas. */
+  window.map = {
+    showStops: function (list, addedCsv) {
+      for (var i = 0; i < stops.length; i++) marksEl.removeChild(stops[i].el);
+      added = {};
+      (addedCsv || '').split(',').forEach(function (id) { if (id) added[id] = true; });
+      stops = list.filter(function (s) { return s.lat || s.lon; }).map(function (s) {
+        var el = document.createElement('div');
+        el.textContent = s.id;
+        s.el = el;
+        el.addEventListener('click', function (e) { e.stopPropagation(); select(s); });
+        marksEl.appendChild(el);
+        return s;
+      });
+      placeMarks();
+      // La más cercana al punto tocado es la propuesta.
+      select(stops[0] || null);
+      setBar(stops.length ? stops.length + ' paradas cerca. Toca otra marca para elegirla, o toca el mapa para buscar en otro sitio.'
+        : 'No hay paradas a menos de 350 m. Toca más cerca de la parada.');
+    },
+    showMessage: function (text) { setBar(text); },
+    stopAdded: function (id) {
+      added[id] = true;
+      select(selected);
+      setBar('Parada ' + id + ' añadida. Puedes añadir más o volver atrás.');
+    },
+  };
+
+  document.getElementById('cadd').addEventListener('click', function () {
+    if (selected && window.MapNative) window.MapNative.addStop(String(selected.id));
+  });
+  document.getElementById('zin').addEventListener('click', function () { setZoom(zoom + 1); });
+  document.getElementById('zout').addEventListener('click', function () { setZoom(zoom - 1); });
+
+  // ---------- gestos: arrastrar, pellizcar, doble toque, tocar ----------
+
+  var drag = null;
+  var pinch = null;
+  var lastTap = 0;
+
+  function dist(t) { return Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY); }
+
+  map.addEventListener('touchstart', function (e) {
+    if (e.touches.length === 2) {
+      drag = null;
+      pinch = { d: dist(e.touches), x: (e.touches[0].clientX + e.touches[1].clientX) / 2, y: (e.touches[0].clientY + e.touches[1].clientY) / 2 };
+    } else if (e.touches.length === 1 && !pinch) {
+      drag = { x: e.touches[0].clientX, y: e.touches[0].clientY, sx: e.touches[0].clientX, sy: e.touches[0].clientY, moved: false };
+    }
+  }, { passive: true });
+
+  map.addEventListener('touchmove', function (e) {
+    if (pinch && e.touches.length === 2) {
+      pinch.last = dist(e.touches);
+      return;
+    }
+    if (!drag || e.touches.length !== 1) return;
+    var t = e.touches[0];
+    center = { x: center.x - (t.clientX - drag.x), y: center.y - (t.clientY - drag.y) };
+    drag.x = t.clientX;
+    drag.y = t.clientY;
+    if (Math.abs(t.clientX - drag.sx) + Math.abs(t.clientY - drag.sy) > 12) drag.moved = true;
+    scheduleRender();
+  }, { passive: true });
+
+  map.addEventListener('touchend', function (e) {
+    if (pinch) {
+      if (e.touches.length === 0) {
+        var ratio = (pinch.last || pinch.d) / pinch.d;
+        if (ratio > 1.4) setZoom(zoom + (ratio > 2.6 ? 2 : 1), { x: pinch.x, y: pinch.y });
+        else if (ratio < 0.7) setZoom(zoom - (ratio < 0.38 ? 2 : 1), { x: pinch.x, y: pinch.y });
+        pinch = null;
+      }
+      return;
+    }
+    if (!drag) return;
+    var d = drag;
+    drag = null;
+    if (d.moved) return;
+    // Toque en una marca: la elige su propio «click», no se busca en otro punto.
+    if (e.target && e.target.classList && e.target.classList.contains('stop')) return;
+    var now = Date.now();
+    var rect = map.getBoundingClientRect();
+    var pt = { x: d.sx - rect.left, y: d.sy - rect.top };
+    if (now - lastTap < 350) {
+      lastTap = 0;
+      setZoom(zoom + 1, pt);
+      return;
+    }
+    lastTap = now;
+    var o = origin();
+    var geo = unproject({ x: o.x + pt.x, y: o.y + pt.y }, zoom);
+    search(geo.lat, geo.lon);
+  });
+
+  window.addEventListener('resize', render);
+  render();
+  // Primera propuesta: las paradas alrededor de la casa (o de la estación de Renfe).
+  var start = unproject(center, zoom);
+  search(start.lat, start.lon);
+})();
+</script>
+</body>
+</html>

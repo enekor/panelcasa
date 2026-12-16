@@ -72,6 +72,20 @@ object Ui {
         setOnClickListener { onClick() }
     }
 
+    /** «5 min», «1 h 30 min», «45 s». */
+    fun duration(ms: Long): String {
+        val s = ms / 1000
+        val h = s / 3600
+        val m = (s % 3600) / 60
+        return when {
+            h > 0 && m > 0 -> "$h h $m min"
+            h > 0 -> "$h h"
+            m > 0 && s % 60 == 0L -> "$m min"
+            m > 0 -> "$m min ${s % 60} s"
+            else -> "$s s"
+        }
+    }
+
     fun divider(context: Context): View = View(context).apply {
         setBackgroundColor(DIVIDER)
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(context, 1))

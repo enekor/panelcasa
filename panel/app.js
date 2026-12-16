@@ -1,4 +1,6 @@
-/* Panel de meteo y Renfe. Sin peticiones de red: la app nativa llama a window.panel.update(datos).
+/* Panel de casa: tiempo, Renfe, autobuses EMT y temporizadores, en columnas que se ven de dos en dos
+   y se avanzan deslizando. Sin peticiones de red: la app nativa llama a window.panel.update(datos),
+   y el panel le habla por window.PanelNative (columnas visibles y temporizadores).
    Compatible con Chrome 80 o superior; sin dependencias ni paso de compilación. */
 (function () {
   'use strict';
@@ -6,6 +8,12 @@
   var STALE_MS = 3 * 60 * 1000;
   /** Tras desplazar la lista de trenes, vuelve arriba sola pasado este tiempo sin tocarla. */
   var SCROLL_RESET_MS = 30 * 1000;
+  /** Deslizamiento mínimo, en px CSS, para cambiar de columnas. */
+  var SWIPE_PX = 80;
+  /** Ancho relativo de cada columna cuando se ve con otra. */
+  var COL_WEIGHT = { meteo: 44, renfe: 56, emt: 56, timers: 50 };
+  var TIMER_PRESETS_MIN = [1, 2, 3, 5, 10, 15, 20, 30, 45, 60];
+  var MAX_TIMERS = 6;
   var LEAVING_GRACE_MS = 60 * 1000;
   var DAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
   var MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -162,10 +170,16 @@
   var scrollTimer = 0;
   var hintTimer = 0;
 
+  /** Listas desplazables: bloques de Renfe y paradas de la EMT. */
+  function scrollBlocks() { return blockNodes.concat(emtNodes); }
+
   /** «▾ 3 más» si quedan trenes por debajo de lo visible. Lee el layout: solo al pintar o al dejar de desplazar. */
   function renderMoreHints() {
-    for (var b = 0; b < blockNodes.length; b++) {
-      var node = blockNodes[b];
+    var all = scrollBlocks();
+    for (var b = 0; b < all.length; b++) {
+      var node = all[b];
+      // Columna oculta: no hay layout que medir.
+      if (node.list.clientHeight === 0) continue;
       var bottom = node.list.scrollTop + node.list.clientHeight;
       var hidden = 0;
       for (var i = 0; i < node.rows.length; i++) {
@@ -178,8 +192,9 @@
   }
 
   function scrollAllToTop() {
-    for (var b = 0; b < blockNodes.length; b++) {
-      if (blockNodes[b].list.scrollTop !== 0) blockNodes[b].list.scrollTop = 0;
+    var all = scrollBlocks();
+    for (var b = 0; b < all.length; b++) {
+      if (all[b].list.scrollTop !== 0) all[b].list.scrollTop = 0;
     }
     renderMoreHints();
   }
@@ -268,15 +283,12 @@
 
   // ---------- caducidad ----------
 
-  /** Aviso si no llega nada de Renfe en 3 minutos, o si la app deja de mandar datos al panel. */
-  function renderStale(now) {
-    var d = state.data;
-    var el = $('stale');
-    if (!d || state.receivedAt === 0) {
+  /** Aviso si no llega nada en 3 minutos, o si la app deja de mandar datos al panel. */
+  function renderStale(el, st, now) {
+    if (!state.data || state.receivedAt === 0 || !st) {
       setHidden(el, true);
       return;
     }
-    var st = d.renfeStatus || {};
     var okAt = st.okAt || 0;
     // Antes del primer dato se cuenta desde el arranque, para no avisar nada más encender.
     var since = Math.max(okAt, st.startedAt || 0);
@@ -289,6 +301,252 @@
     }
   }
 
+  // ---------- EMT ----------
+
+  var emtNodes = [];
+  var emtShape = '';
+  var BUS_GONE_MS = 30 * 1000;
+
+  function buildEmt(emt) {
+    var shape = emt.stops.map(function (s) { return s.id + ':' + s.arrivals.length; }).join('|');
+    if (shape === emtShape) return;
+    emtShape = shape;
+    var root = $('emt-blocks');
+    root.innerHTML = '';
+    emtNodes = emt.stops.map(function (s) {
+      var el = make('div', 'block', root);
+      var title = make('div', 'b-title', el);
+      var rows = make('div', 'b-rows', el);
+      var more = make('div', 'b-more', el);
+      more.hidden = true;
+      var rowNodes = [];
+      for (var i = 0; i < Math.max(1, s.arrivals.length); i++) {
+        var r = make('div', 'train', rows);
+        var min = make('div', 't-min', r);
+        var line = make('div', 't-line bus', r);
+        var info = make('div', 't-info', r);
+        rowNodes.push({ root: r, min: min, line: line, dest: make('div', 't-dest', info), stateEl: make('div', 't-state', info) });
+      }
+      return { title: title, rows: rowNodes, list: rows, more: more };
+    });
+  }
+
+  function busMinutes(a, now) {
+    if (a.far) return { key: 'far', html: '+20<small>min</small>' };
+    var m = Math.floor((a.arrivesAt - now) / 60000);
+    if (m < 1) return { key: 'now', html: '<span class="now-word">llega</span>' };
+    if (m >= 60) return { key: 'h' + hhmm(a.arrivesAt), html: hhmm(a.arrivesAt) };
+    return { key: 'm' + m, html: m + '<small>min</small>' };
+  }
+
+  function distanceText(d) {
+    if (d < 0) return '';
+    if (d >= 1000) return 'a ' + String(Math.round(d / 100) / 10).replace('.', ',') + ' km';
+    return 'a ' + d + ' m';
+  }
+
+  function renderEmt(emt, status, now) {
+    var msg = $('emt-msg');
+    var message = (status && status.message) || '';
+    setHidden($('emt-blocks'), !emt);
+    if (!emt) {
+      $('emt-blocks').innerHTML = '';
+      emtShape = '';
+      emtNodes = [];
+      setText(msg, message || 'Cargando autobuses…');
+      setHidden(msg, false);
+      return;
+    }
+    buildEmt(emt);
+    for (var b = 0; b < emt.stops.length; b++) {
+      var stop = emt.stops[b];
+      var node = emtNodes[b];
+      setText(node.title, stop.name + ' (' + stop.id + ')' + (stop.message ? ' · ' + stop.message : ''));
+      var visible = stop.arrivals.filter(function (a) { return a.far || a.arrivesAt >= now - BUS_GONE_MS; });
+      for (var i = 0; i < node.rows.length; i++) {
+        var n = node.rows[i];
+        var a = visible[i];
+        if (!a) {
+          setClass(n.root, 'train empty');
+          setHtmlOnce(n.min, 'none', '');
+          setText(n.line, '');
+          setClass(n.line, 't-line bus none');
+          setText(n.dest, i === 0 ? (stop.okAt > 0 ? 'Sin autobuses próximos' : 'Consultando…') : '');
+          setText(n.stateEl, '');
+          continue;
+        }
+        setClass(n.root, 'train');
+        var m = busMinutes(a, now);
+        setHtmlOnce(n.min, m.key, m.html);
+        setText(n.line, a.line);
+        setClass(n.line, a.line.charAt(0) === 'N' ? 't-line bus night' : 't-line bus');
+        setText(n.dest, a.destination);
+        setText(n.stateEl, a.far ? 'Sin estimación todavía' : distanceText(a.distance));
+        setClass(n.stateEl, 't-state theory');
+      }
+    }
+    setText(msg, message);
+    setHidden(msg, !message);
+    renderMoreHints();
+  }
+
+  // ---------- temporizadores ----------
+
+  var timerShape = '';
+  var timerNodes = [];
+  var presetButtons = [];
+  var tickTimer = 0;
+
+  function native() { return window.PanelNative || null; }
+
+  function button(cls, text, parent, onClick) {
+    var b = make('button', cls, parent);
+    b.type = 'button';
+    b.textContent = text;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function buildPresets() {
+    var root = $('timer-presets');
+    presetButtons = TIMER_PRESETS_MIN.map(function (m) {
+      return button('preset', m < 60 ? m + ' min' : '1 h', root, function () {
+        if (native()) native().startTimer(m * 60);
+      });
+    });
+  }
+
+  function durationText(ms) {
+    var s = Math.round(ms / 1000);
+    var h = Math.floor(s / 3600);
+    var m = Math.floor((s % 3600) / 60);
+    if (h > 0) return h + ' h' + (m > 0 ? ' ' + m + ' min' : '');
+    if (m > 0) return m + ' min' + (s % 60 ? ' ' + (s % 60) + ' s' : '');
+    return s + ' s';
+  }
+
+  function clockText(ms) {
+    var s = Math.max(0, Math.ceil(ms / 1000));
+    var h = Math.floor(s / 3600);
+    var m = Math.floor((s % 3600) / 60);
+    return (h > 0 ? h + ':' + pad(m) : String(m)) + ':' + pad(s % 60);
+  }
+
+  function buildTimers(timers) {
+    var shape = timers.map(function (t) { return t.id + (t.ringing ? 'r' : ''); }).join('|');
+    if (shape === timerShape) return;
+    timerShape = shape;
+    var root = $('timer-list');
+    root.innerHTML = '';
+    timerNodes = timers.map(function (t) {
+      var row = make('div', t.ringing ? 'timer ringing' : 'timer', root);
+      var left = make('div', 'tm-left', row);
+      var time = make('div', 'tm-time', left);
+      var label = make('div', 'tm-label', left);
+      if (t.ringing) {
+        button('tm-btn stop', 'Parar', row, function () { if (native()) native().stopRinging(); });
+        button('tm-btn', '+1 min', row, function () { if (native()) native().addToTimer(t.id, 60); });
+      } else {
+        button('tm-btn', '+1 min', row, function () { if (native()) native().addToTimer(t.id, 60); });
+        button('tm-btn', '✕', row, function () { if (native()) native().cancelTimer(t.id); });
+      }
+      return { time: time, label: label };
+    });
+  }
+
+  function renderTimers(timers, now) {
+    buildTimers(timers);
+    for (var i = 0; i < timers.length; i++) {
+      var t = timers[i];
+      setText(timerNodes[i].time, t.ringing ? '0:00' : clockText(t.endsAt - now));
+      setText(timerNodes[i].label, (t.ringing ? '¡Terminado! · ' : 'Termina a las ' + hhmm(t.endsAt) + ' · ') + 'de ' + durationText(t.duration));
+    }
+    setHidden($('timer-empty'), timers.length > 0);
+    var full = timers.length >= MAX_TIMERS;
+    for (var j = 0; j < presetButtons.length; j++) {
+      if (presetButtons[j].disabled !== full) presetButtons[j].disabled = full;
+    }
+    ensureTick(timers);
+  }
+
+  /** Cuenta atrás por segundos solo con la columna a la vista y algún temporizador en marcha. */
+  function ensureTick(timers) {
+    var running = timers.some(function (t) { return !t.ringing; });
+    var need = running && visibleCols.indexOf('timers') >= 0;
+    if (need && !tickTimer) {
+      tickTimer = setInterval(function () { renderTimers((state.data && state.data.timers) || [], Date.now()); }, 1000);
+    } else if (!need && tickTimer) {
+      clearInterval(tickTimer);
+      tickTimer = 0;
+    }
+  }
+
+  // ---------- columnas y deslizamiento ----------
+
+  var colOrder = ['meteo', 'renfe'];
+  var colStart = 0;
+  var colKey = '';
+  var visibleCols = ['meteo', 'renfe'];
+
+  function clampStart(start, count) { return Math.max(0, Math.min(start, Math.max(0, count - 2))); }
+
+  function applyColumns() {
+    colStart = clampStart(colStart, colOrder.length);
+    visibleCols = colOrder.slice(colStart, colStart + 2);
+    var sections = document.querySelectorAll('[data-col]');
+    for (var i = 0; i < sections.length; i++) {
+      var sec = sections[i];
+      var idx = visibleCols.indexOf(sec.getAttribute('data-col'));
+      setHidden(sec, idx < 0);
+      if (idx >= 0) {
+        setStyle(sec, 'order', String(idx));
+        var cls = sec.getAttribute('data-class');
+        setClass(sec, cls + (idx === 0 && visibleCols.length > 1 ? ' left' : ''));
+      }
+    }
+    var template = visibleCols.length > 1 ? visibleCols.map(function (c) { return (COL_WEIGHT[c] || 50) + 'fr'; }).join(' ') : '1fr';
+    setStyle($('panel'), 'gridTemplateColumns', template);
+    renderDots();
+  }
+
+  function renderDots() {
+    var dots = $('dots');
+    var pages = Math.max(1, colOrder.length - 1);
+    setHidden(dots, colOrder.length <= 2);
+    if (dots.childNodes.length !== pages) {
+      dots.innerHTML = '';
+      for (var i = 0; i < pages; i++) make('span', 'dot', dots);
+    }
+    for (var j = 0; j < pages; j++) setClass(dots.childNodes[j], j === colStart ? 'dot on' : 'dot');
+  }
+
+  function notifyColumns() {
+    if (native()) native().columnsShown(visibleCols.join(','), colStart);
+  }
+
+  function moveColumns(delta) {
+    var next = clampStart(colStart + delta, colOrder.length);
+    if (next === colStart) return;
+    colStart = next;
+    applyColumns();
+    notifyColumns();
+    renderAll();
+  }
+
+  var touch = null;
+  document.addEventListener('touchstart', function (e) {
+    touch = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null;
+  }, { passive: true });
+  document.addEventListener('touchend', function (e) {
+    if (!touch || e.changedTouches.length !== 1) return;
+    var dx = e.changedTouches[0].clientX - touch.x;
+    var dy = e.changedTouches[0].clientY - touch.y;
+    var quick = Date.now() - touch.t < 1000;
+    touch = null;
+    // Solo gestos claramente horizontales: desplazar una lista de trenes en vertical no cambia de columnas.
+    if (quick && Math.abs(dx) > SWIPE_PX && Math.abs(dx) > 1.5 * Math.abs(dy)) moveColumns(dx < 0 ? 1 : -1);
+  }, { passive: true });
+
   // ---------- ciclo ----------
 
   function renderAll() {
@@ -296,7 +554,10 @@
     var d = state.data || {};
     renderMeteo(d.meteo || null, d.meteoStatus);
     renderRenfe(d.renfe || null, d.renfeStatus, now);
-    renderStale(now);
+    renderEmt(d.emt || null, d.emtStatus, now);
+    renderTimers(d.timers || [], now);
+    renderStale($('stale'), d.renfeStatus, now);
+    renderStale($('emt-stale'), d.emt && !(d.emtStatus && d.emtStatus.message) ? d.emtStatus : null, now);
   }
 
   window.panel = {
@@ -304,11 +565,22 @@
     update: function (data) {
       state.data = typeof data === 'string' ? JSON.parse(data) : data;
       state.receivedAt = Date.now();
+      var order = state.data.columns || ['meteo', 'renfe'];
+      // Columnas cambiadas en ajustes (o primer dato): se toma la posición guardada por la app.
+      if (order.join(',') !== colKey) {
+        colKey = order.join(',');
+        colOrder = order;
+        colStart = state.data.columnStart || 0;
+        applyColumns();
+        notifyColumns();
+      }
       renderAll();
     },
   };
 
   buildMeteo();
+  buildPresets();
+  applyColumns();
   scheduleClock();
   renderAll();
   // La cuenta atrás se recalcula en local cada 30 s, sin tráfico de red.

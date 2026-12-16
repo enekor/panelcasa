@@ -1,5 +1,8 @@
 package com.n3k0chan.panelcasa
 
+import com.n3k0chan.panelcasa.emt.BusArrival
+import com.n3k0chan.panelcasa.emt.EmtClient
+import com.n3k0chan.panelcasa.emt.EmtException
 import com.n3k0chan.panelcasa.meteo.Forecast
 import com.n3k0chan.panelcasa.meteo.MeteoRepository
 import com.n3k0chan.panelcasa.renfe.Board
@@ -35,20 +38,37 @@ data class PanelState(
     val renfeStatus: Status,
     val meteo: Forecast?,
     val meteoStatus: Status,
+    /** Columnas en orden y la primera visible (el panel se queda donde se dejó). */
+    val columns: List<String> = Columns.DEFAULT,
+    val columnStart: Int = 0,
+    val emt: EmtBoard? = null,
+    val emtStatus: Status = Status(0, 0, null),
+    val timers: List<TimerItem> = emptyList(),
 ) {
     @Serializable
     data class Status(val okAt: Long, val startedAt: Long, val message: String?)
 }
 
+/** Columna de autobuses: un bloque por parada registrada. */
+@Serializable
+data class EmtBoard(val stops: List<EmtStopBoard>)
+
+/** [okAt]: última respuesta buena de esa parada; [message]: error de la última consulta, si lo hubo. */
+@Serializable
+data class EmtStopBoard(val id: String, val name: String, val arrivals: List<BusArrival>, val okAt: Long, val message: String?)
+
 /**
- * Obtiene y combina los datos. Los ciclos de red solo corren mientras el launcher está visible:
- * al abrir otra app se pausan y al volver se refresca todo de inmediato.
+ * Obtiene y combina los datos. Los ciclos de red solo corren mientras el launcher está visible, y cada uno
+ * solo si su columna se ve: al abrir otra app o deslizar a otras columnas se pausan, y al volver se
+ * refresca de inmediato (respetando un mínimo entre consultas para no repetirlas al deslizar varias veces).
  * Todo el estado se toca en el hilo principal; el trabajo pesado va a Dispatchers.IO.
  */
 class DataEngine(
     private val prefs: Prefs,
     private val renfe: RenfeRepository,
     private val meteo: MeteoRepository,
+    private val emt: EmtClient,
+    private val timers: Timers,
     private val diagnostics: Diagnostics,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
@@ -66,6 +86,12 @@ class DataEngine(
     private var renfeMessage: String? = null
     private var meteoMessage: String? = null
     private var meteoOkAt = 0L
+    private var emtArrivals: Map<String, EmtStopBoard> = emptyMap()
+    private var emtOkAt = 0L
+    private var emtMessage: String? = null
+    private var foreground = false
+    /** Columnas que se ven; hasta que el panel avise, las guardadas en ajustes. */
+    private var visible: Set<String> = Columns.visible(prefs.columns, prefs.columnStart).toSet()
     private var loops: Job? = null
 
     private val _panel = MutableStateFlow("")
@@ -81,6 +107,8 @@ class DataEngine(
             schedule = withContext(Dispatchers.IO) { renfe.loadSchedule() }
             if (schedule != null && schedule?.station?.id != prefs.stationId) schedule = null
             publish()
+            // Cada cambio de temporizadores llega al panel al momento.
+            launch { timers.state.collect { publish() } }
             // El horario se comprueba siempre, también con otra app delante: es una consulta diaria y,
             // si se cortara a medias, la descarga en curso seguiría y se solaparía con la siguiente.
             staticLoop()
@@ -97,27 +125,56 @@ class DataEngine(
         val meta = renfe.meta()
         val version = meta.lastModified?.let { MeteoRepository.parseHttpDate(it) }?.let { fmt.format(java.util.Date(it)) } ?: "sin descargar"
         return "Horario de Renfe del $version (comprobado ${at(meta.checkedAt)})\n" +
-            "Tiempo real: ${at(realtimeOkAt)} · Meteo: ${at(meteoOkAt)}"
+            "Tiempo real: ${at(realtimeOkAt)} · Meteo: ${at(meteoOkAt)} · EMT: ${at(emtOkAt)}"
     }
 
-    /** Panel visible: ciclos de red en marcha. */
+    /** Panel visible: ciclos de red en marcha para las columnas que se ven. */
     fun onForeground() {
-        if (loops?.isActive == true) return
+        if (foreground) return
+        foreground = true
         diagnostics.event("Panel visible: refresco inmediato")
         resumedAt = clock()
+        startLoops()
+    }
+
+    /** Otra app delante: se paran tiempo real, avisos, meteo y EMT (el horario diario sigue). */
+    fun onBackground() {
+        foreground = false
+        loops?.cancel()
+        loops = null
+    }
+
+    /** El panel avisa de qué columnas se ven tras deslizar. */
+    fun setVisibleColumns(columns: Set<String>) {
+        if (columns == visible) return
+        visible = columns
+        if (!foreground) return
+        diagnostics.event("Columnas visibles: ${columns.joinToString()}")
+        resumedAt = clock()
+        startLoops()
+    }
+
+    private fun startLoops() {
+        loops?.cancel()
+        val cols = visible
         loops = scope.launch {
-            // Cuenta atrás recalculada con la hora actual mientras llega el tiempo real.
+            // Cuenta atrás recalculada con la hora actual mientras llegan los datos.
             publish()
-            launch { realtimeLoop() }
-            launch { alertsLoop() }
-            launch { meteoLoop() }
+            if (Columns.RENFE in cols) {
+                launch { realtimeLoop() }
+                launch { alertsLoop() }
+            }
+            if (Columns.METEO in cols) launch { meteoLoop() }
+            if (Columns.EMT in cols) launch { emtLoop() }
         }
     }
 
-    /** Otra app delante: se paran tiempo real, avisos y meteo (el horario diario sigue). */
-    fun onBackground() {
-        loops?.cancel()
-        loops = null
+    /** Hay que volver a consultar la EMT ya (paradas o cuenta cambiadas en ajustes). */
+    fun emtChanged() {
+        emtArrivals = emptyMap()
+        emtMessage = null
+        emtOkAt = 0
+        if (foreground) startLoops() else republish()
     }
 
     /** Vuelve a calcular el panel con la hora actual y los últimos datos. */
@@ -141,7 +198,14 @@ class DataEngine(
         }
     }
 
+    /** Espera lo que falte para que pasen [gapMs] desde [lastAt]: deslizar varias veces no repite consultas. */
+    private suspend fun waitGap(lastAt: Long, gapMs: Long) {
+        val wait = lastAt + gapMs - clock()
+        if (wait > 0) delay(minOf(wait, gapMs))
+    }
+
     private suspend fun realtimeLoop() {
+        waitGap(realtimeOkAt, REALTIME_GAP_MS)
         while (true) {
             if (schedule != null) {
                 try {
@@ -161,6 +225,7 @@ class DataEngine(
     }
 
     private suspend fun alertsLoop() {
+        waitGap(alertsAt, ALERTS_GAP_MS)
         while (true) {
             if (schedule != null) {
                 try {
@@ -187,7 +252,47 @@ class DataEngine(
         }
     }
 
+    private suspend fun emtLoop() {
+        waitGap(emtOkAt, EMT_GAP_MS)
+        while (true) {
+            refreshEmt()
+            publish()
+            delay(EMT_MS)
+        }
+    }
+
     // ---------- operaciones ----------
+
+    /** Próximos autobuses de cada parada registrada. Un fallo en una parada no borra las demás. */
+    private suspend fun refreshEmt() {
+        val stops = prefs.emtStops
+        if (stops.isEmpty()) {
+            emtMessage = "Añade paradas en ajustes (rueda dentada → Autobuses EMT)."
+            return
+        }
+        emtMessage = null
+        val result = HashMap<String, EmtStopBoard>()
+        var anyOk = false
+        for (stop in stops) {
+            val previous = emtArrivals[stop.id]
+            result[stop.id] = try {
+                val list = withContext(Dispatchers.IO) { emt.arrivals(stop.id) }
+                anyOk = true
+                EmtStopBoard(stop.id, stop.name, list, clock(), null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: EmtException) {
+                // Parada que ya no existe: se dice en su bloque y se siguen consultando las demás.
+                diagnostics.error("EMT parada ${stop.id}", e)
+                (previous ?: EmtStopBoard(stop.id, stop.name, emptyList(), 0, null)).copy(message = e.message)
+            } catch (e: Exception) {
+                diagnostics.error("EMT parada ${stop.id}", e)
+                (previous ?: EmtStopBoard(stop.id, stop.name, emptyList(), 0, null)).copy(message = "Sin datos de la EMT")
+            }
+        }
+        emtArrivals = result
+        if (anyOk) emtOkAt = clock()
+    }
 
     /** Texto de progreso para el buscador y el panel. Se llama desde el hilo de la descarga. */
     private fun progressText(stationName: String?): (RenfeRepository.Progress) -> Unit = { p ->
@@ -345,6 +450,11 @@ class DataEngine(
         val manual = prefs.manualCoords
         val perDirection = prefs.trainsPerDirection
         val singleList = prefs.trainsSingleList
+        val columns = prefs.columns
+        val columnStart = prefs.columnStart
+        val emtStops = prefs.emtStops
+        val emtData = emtArrivals
+        val timerList = timers.state.value
         val state = withContext(Dispatchers.Default) {
             val board = s?.let {
                 BoardBuilder.build(
@@ -365,6 +475,11 @@ class DataEngine(
                 ),
                 meteo = forecast,
                 meteoStatus = PanelState.Status(meteoOkAt, resumedAt, meteoMessage),
+                columns = columns,
+                columnStart = columnStart,
+                emt = if (emtStops.isEmpty()) null else EmtBoard(emtStops.map { s -> emtData[s.id] ?: EmtStopBoard(s.id, s.name, emptyList(), 0, null) }),
+                emtStatus = PanelState.Status(emtOkAt, resumedAt, emtMessage),
+                timers = timerList,
             )
         }
         _panel.value = json.encodeToString(PanelState.serializer(), state)
@@ -373,6 +488,11 @@ class DataEngine(
     companion object {
         const val REALTIME_MS = 60_000L
         const val REALTIME_FRESH_MS = 3 * 60_000L
+        /** Mínimo entre consultas al volver a ver una columna. */
+        const val REALTIME_GAP_MS = 20_000L
+        const val ALERTS_GAP_MS = 60_000L
+        const val EMT_MS = 30_000L
+        const val EMT_GAP_MS = 15_000L
         const val ALERTS_MS = 5 * 60_000L
         const val HOUR_MS = 3600_000L
         private val json = Json { encodeDefaults = true }
